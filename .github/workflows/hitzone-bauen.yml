@@ -38,13 +38,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Python-Pakete
-        run: pip install numpy scipy "pillow>=11.2"
-
       - name: Ordner vorbereiten
         run: |
           echo "HZ_WOT=$RUNNER_TEMP/wot" >> "$GITHUB_ENV"
@@ -54,7 +47,17 @@ jobs:
         id: daten
         env:
           DATEN_TOKEN: ${{ secrets.DATEN_TOKEN }}
-        run: python -I bau/ci/daten_holen.py "$HZ_WOT"
+        run: python3 -I bau/ci/daten_holen.py "$HZ_WOT"
+
+      # gleiche Python- und Paketversionen wie auf Tobis PC (stehen in stand.json)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ steps.daten.outputs.py }}
+
+      - name: Python-Pakete (wie auf dem PC)
+        run: |
+          echo "Pakete: ${{ steps.daten.outputs.pip }}"
+          pip install ${{ steps.daten.outputs.pip }}
 
       - name: Heatmaps und Bau-Ergebnisse vom letzten Lauf
         uses: actions/cache/restore@v4

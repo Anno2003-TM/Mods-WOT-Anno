@@ -284,6 +284,20 @@ def pack_heatmaps():
     return out
 
 
+def python_stand():
+    """Python- und Paketversionen dieses PCs: GitHub baut damit, damit die Skins genau gleich werden."""
+    py = sys.executable
+    if py.lower().endswith('pythonw.exe'): py = py[:-len('pythonw.exe')] + 'python.exe'
+    code = ('import sys, json, numpy, scipy, PIL; print(json.dumps({"py": "%d.%d.%d" % sys.version_info[:3], '
+            '"numpy": numpy.__version__, "scipy": scipy.__version__, "pillow": PIL.__version__}))')
+    try:
+        r = subprocess.run([py, '-c', code], capture_output=True, text=True, timeout=120,
+                           creationflags=NO_WIN if os.name == 'nt' else 0)
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception as e:
+        log('  Python-Versionen nicht lesbar:', repr(e)[:120]); return {}
+
+
 # ---------------- Ablauf ----------------
 def wot_laeuft_patch(pk):
     jung = [n for n, (s, m) in pk.items() if time.time() - m < RUHE_MIN * 60]
@@ -355,7 +369,7 @@ def lauf():
         if 'protanki.zip' in hoch:
             log('  protanki.zip (%d MB) ...' % (os.path.getsize(PT_ZIP) >> 20))
             hochladen(rel, 'protanki.zip', PT_ZIP)
-        stand = {'wot': ver, 'zeit': time.strftime('%Y-%m-%d %H:%M'), 'packs': packs}
+        stand = {'wot': ver, 'zeit': time.strftime('%Y-%m-%d %H:%M'), 'packs': packs, 'python': python_stand()}
         sp = os.path.join(UPL, 'stand.json'); json.dump(stand, open(sp, 'w'), indent=1, sort_keys=True)
         hochladen(rel, 'stand.json', sp)
         # 3) Bau auf GitHub anstossen

@@ -92,6 +92,13 @@ def main():
     if 'GITHUB_OUTPUT' in os.environ:
         with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
             f.write('wot=%s\nstand=%s\n' % (stand.get('wot'), stand.get('zeit')))
+            v = stand.get('python') or {}
+            # gleiche Versionen wie auf dem PC (sonst evtl. minimal andere Skins)
+            f.write('py=%s\n' % (v.get('py') or '3.12'))
+            pk = ['numpy==' + v['numpy'] if v.get('numpy') else 'numpy',
+                  'scipy==' + v['scipy'] if v.get('scipy') else 'scipy',
+                  'pillow==' + v['pillow'] if v.get('pillow') else 'pillow>=11.2']
+            f.write('pip=%s\n' % ' '.join(pk))
     shutil.rmtree(dl, ignore_errors=True)
 
 
