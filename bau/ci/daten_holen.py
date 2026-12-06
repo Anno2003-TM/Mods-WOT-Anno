@@ -10,7 +10,7 @@ Tobis PC laedt mit daten_hochladen.py ins Release 'daten' des privaten Repos (DA
 
 Aufruf: python daten_holen.py <Zielordner>   (Token in DATEN_TOKEN, Repo in DATEN_REPO)
 """
-import os, sys, json, shutil, zipfile, urllib.request, urllib.error
+import os, sys, time, json, shutil, zipfile, urllib.request, urllib.error
 
 API = 'https://api.github.com/repos/'
 
@@ -71,6 +71,16 @@ def main():
             d = os.path.join(wot, 'mod_patch', 'protanki'); os.makedirs(d, exist_ok=True)
             os.replace(p, os.path.join(d, 'Hit_Zones_By_ProTanki.zip'))
             continue
+        if name == 'heatmaps.zip':
+            # Heatmaps vom PC mit ihrem echten Datum (fuer "abgelaufen"-Pruefung); neuere aus dem Cache gewinnen spaeter
+            hd = os.path.join(wot, 'hitzone_work', 'heatmaps'); os.makedirs(hd, exist_ok=True)
+            with zipfile.ZipFile(p) as z:
+                for i in z.infolist():
+                    if '/' in i.filename or '\\' in i.filename or '..' in i.filename: continue
+                    q = os.path.join(hd, i.filename)
+                    with open(q, 'wb') as f: f.write(z.read(i))
+                    t = time.mktime(i.date_time + (0, 0, -1)); os.utime(q, (t, t))
+            os.remove(p); continue
         ziel = wot if name == 'basis.zip' else os.path.join(wot, 'hitzone_work', 'extract')
         with zipfile.ZipFile(p) as z:
             for n in z.namelist():

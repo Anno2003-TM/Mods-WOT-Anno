@@ -260,6 +260,30 @@ def pack_basis(ver):
     return out, h.hexdigest()
 
 
+HEAT = os.path.join(WOT, 'hitzone_work', 'heatmaps')
+
+
+def heat_sig():
+    if not os.path.isdir(HEAT): return ''
+    h = hashlib.md5()
+    for f in sorted(os.listdir(HEAT)):
+        if f.endswith('.heatmap'):
+            st = os.stat(os.path.join(HEAT, f)); h.update(('%s %d %d\n' % (f, st.st_size, int(st.st_mtime))).encode())
+    return h.hexdigest()
+
+
+def pack_heatmaps():
+    """WOTInspector-Heatmaps vom PC (mit echtem Datum), damit GitHub nicht alle neu laden muss."""
+    out = os.path.join(UPL, 'heatmaps.zip'); tmp = out + '.neu'
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(os.listdir(HEAT)):
+            if not f.endswith('.heatmap'): continue
+            p = os.path.join(HEAT, f)
+            z.write(p, f)   # ZipInfo nimmt das Aenderungsdatum der Datei mit
+    os.replace(tmp, out)
+    return out
+
+
 # ---------------- Ablauf ----------------
 def wot_laeuft_patch(pk):
     jung = [n for n, (s, m) in pk.items() if time.time() - m < RUHE_MIN * 60]
@@ -282,6 +306,7 @@ def lauf():
     if st.get('wot') != ver: neu.append('WoT-Version ' + ver)
     if st.get('pakete') != pk: neu.append('Spielpakete geaendert')
     if st.get('pt_sig') != pt_sig: neu.append('ProTanki-Pack')
+    if os.path.isdir(HEAT) and 'heatmaps.zip' not in st.get('packs', {}): neu.append('Heatmaps vom PC')
     if not neu and not IMMER and st.get('fertig'):
         log('Nichts Neues (WoT %s).' % ver); return 'nichts'
     log('Neu:', ', '.join(neu) or 'erster Lauf / --immer')
@@ -308,7 +333,9 @@ def lauf():
     basis, bsig = pack_basis(ver)
     packs['basis.zip'] = bsig
     if pt_sig: packs['protanki.zip'] = 'pt ' + pt_sig
-    hoch = [n for n, _ in todo] + [n for n in ('basis.zip', 'protanki.zip') if n in packs and alt.get(n) != packs[n]]
+    hs = heat_sig()
+    if hs: packs['heatmaps.zip'] = alt.get('heatmaps.zip') or hs   # nur einmal hochladen (danach laedt GitHub selbst)
+    hoch = [n for n, _ in todo] + [n for n in ('basis.zip', 'protanki.zip', 'heatmaps.zip') if n in packs and alt.get(n) != packs[n]]
     if not hoch:
         log('Alle Pakete schon auf GitHub.')
     else:
@@ -321,6 +348,10 @@ def lauf():
             st.setdefault('packs', {})[name] = packs[name]; st['fertig'] = False; speichere_state(st)
         if 'basis.zip' in hoch:
             hochladen(rel, 'basis.zip', basis)
+        if 'heatmaps.zip' in hoch:
+            hp = pack_heatmaps()
+            log('  heatmaps.zip (%d MB) ...' % (os.path.getsize(hp) >> 20))
+            hochladen(rel, 'heatmaps.zip', hp); os.remove(hp)
         if 'protanki.zip' in hoch:
             log('  protanki.zip (%d MB) ...' % (os.path.getsize(PT_ZIP) >> 20))
             hochladen(rel, 'protanki.zip', PT_ZIP)

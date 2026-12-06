@@ -575,6 +575,8 @@ def build_all(hz_core, tanks, man, MODS):
     for n, r in rep:
         if not r.startswith('ok'): log('  ohne Skin:', n, '-', r)
     log('Skins im Paket:', len(keep))
+    build_all.skins = len(keep)
+    build_all.fehlt = sum(1 for n, r in rep if r.strip() in ('keine Heatmap', 'kein Modell'))
 
 def fernsicht():
     """Hitzone auch auf grosse Entfernung: Neuere Panzer nutzen ab ca. 190 m (lod4) eine kleine
@@ -915,6 +917,8 @@ def release_sig():
     try:
         rel = gh_api('GET', 'https://api.github.com/repos/' + GH_REPO + '/releases/latest', gh_token() or '')
         release_sig.zeit = rel.get('published_at') or rel.get('created_at')
+        m = re.search(r'\((\d+) Skins\)', rel.get('body') or '')
+        release_sig.skins = int(m.group(1)) if m else None
         a = [x for x in rel.get('assets', []) if x['name'] == GH_SIG]
         if not a or not any(x['name'] == GH_ASSET for x in rel.get('assets', [])): return None
         req = urllib.request.Request(a[0]['browser_download_url'], headers={'User-Agent': 'hitzone-update'})
@@ -1035,7 +1039,12 @@ def main():
                 import calendar
                 alter = (time.time() - calendar.timegm(time.strptime(release_sig.zeit, '%Y-%m-%dT%H:%M:%SZ'))) / 86400.0
             except Exception: pass
+            fehlt = getattr(build_all, 'fehlt', 0)
             if sig == old: log('Anno-Mods-Zip ist schon aktuell (gleicher Inhalt wie das neueste Release).')
+            elif fehlt > 30:
+                # Schutz: normal fehlen nur ~10 (keine WOTInspector-Daten). Viel mehr = Heatmaps/Spieldaten kamen
+                # nicht an -> lieber KEIN Release als eins mit fehlenden Skins.
+                log('ABBRUCH: %d Panzer ohne Heatmap/Modell - kein neues Release (Heatmaps oder Spieldaten unvollstaendig?).' % fehlt)
             elif old and pause and alter is not None and alter < pause:
                 # nachts aendern sich meist nur ein paar Heatmaps: nicht jede Nacht 700 MB fuer alle, hoechstens alle paar Tage
                 log('Nur aufgefrischte Heatmaps, neues Release fruehestens in %.1f Tagen (letztes ist %.1f Tage alt).' % (pause - alter, alter))
