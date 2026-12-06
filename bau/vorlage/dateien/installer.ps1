@@ -495,6 +495,14 @@ function Count-StdSkins {
   return $n
 }
 
+function Count-StdSkinFiles {
+  # Dateien unter res_mods\<ver>\skins (hoechstens bis 100 zaehlen)
+  $d = Join-Path $script:WOTDIR ('res_mods\' + (Split-Path -Leaf $MODS) + '\skins')
+  if (-not (Test-Path -LiteralPath $d)) { return 0 }
+  $n = 0; foreach ($f in [IO.Directory]::EnumerateFiles($d, '*', 'AllDirectories')) { $n++; if ($n -ge 100) { break } }
+  return $n
+}
+
 # ---------- Update ueber GitHub ----------
 function Local-Version {
   if (Test-Path -LiteralPath $VERF) { return ('' + (Get-Content -LiteralPath $VERF -TotalCount 1)).Trim() }
@@ -706,6 +714,90 @@ public static class AnnoZip {
     }
   }
 
+  // --- Skin-Pakete fuer die Aslain-Sicherung (statt zehntausender Einzeldateien) ---
+  // Fingerabdruck ueber Pfad, Groesse und Aenderungszeit: gleich -> Pakete muessen nicht neu gebaut werden.
+  public static string Fingerprint(string baseDir, string[] rels) {
+    System.Text.StringBuilder sb = new System.Text.StringBuilder();
+    foreach (string r in rels) {
+      FileInfo fi = new FileInfo(Path.Combine(baseDir, r.Replace('/', Path.DirectorySeparatorChar)));
+      sb.Append(r).Append('|').Append(fi.Length).Append('|').Append(fi.LastWriteTimeUtc.Ticks).Append('\n');
+    }
+    using (System.Security.Cryptography.MD5 md5 = System.Security.Cryptography.MD5.Create()) {
+      byte[] h = md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
+      return BitConverter.ToString(h).Replace("-", "").ToLower() + " " + rels.Length;
+    }
+  }
+  public static long TotalSize(string baseDir, string[] rels) {
+    long t = 0; foreach (string r in rels) t += new FileInfo(Path.Combine(baseDir, r.Replace('/', Path.DirectorySeparatorChar))).Length; return t;
+  }
+  // Packt die Dateien (Pfade relativ zu baseDir, mit /) ungepackt (STORED, wie WoT es will) als res/<pfad> in
+  // so wenige .wotmod wie moeglich: je Paket hoechstens maxEntries Eintraege und maxBytes Groesse (kein Zip64).
+  // Erst als .part schreiben, am Ende umbenennen. Gibt die Dateinamen der Pakete zurueck.
+  public static string[] PackSkins(string outDir, string baseName, string baseDir, string[] rels, long maxBytes, int maxEntries) {
+    List<string> names = new List<string>();
+    int i = 0, teil = 0;
+    while (i < rels.Length) {
+      teil++;
+      string name = baseName + (teil == 1 ? "" : "_teil" + teil) + ".wotmod";
+      string id = "anno.hitzone_skins" + (teil == 1 ? "" : ".teil" + teil);
+      string meta = "<root>\r\n  <id>" + id + "</id>\r\n  <version>1.0.0</version>\r\n  <name>Anno Hitzone Skins</name>\r\n" +
+                    "  <description>Sicherung der Hitzone-Skins (ProTanki + Anno) fuer Aslain_custom_mods</description>\r\n</root>\r\n";
+      string zip = Path.Combine(outDir, name), tmp = zip + ".part";
+      List<string[]> cd = new List<string[]>(); List<long[]> cdn = new List<long[]>();
+      HashSet<string> dirs = new HashSet<string>();
+      using (FileStream fs = File.Create(tmp)) {
+        BinaryWriter bw = new BinaryWriter(fs);
+        Put(bw, "meta.xml", System.Text.Encoding.UTF8.GetBytes(meta), cd, cdn);
+        Put(bw, "res/", new byte[0], cd, cdn); dirs.Add("res/");
+        int start = i;
+        while (i < rels.Length) {
+          string full = Path.Combine(baseDir, rels[i].Replace('/', Path.DirectorySeparatorChar));
+          long len = new FileInfo(full).Length;
+          string n = "res/" + rels[i];
+          List<string> neu = new List<string>();
+          int k = n.IndexOf('/');
+          while (k >= 0) { string d = n.Substring(0, k + 1); if (!dirs.Contains(d)) neu.Add(d); k = n.IndexOf('/', k + 1); }
+          bool voll = cd.Count + neu.Count + 1 > maxEntries || fs.Position + len + 200L * (neu.Count + 1) + 200L * cd.Count > maxBytes;
+          if (voll && i > start) break;
+          if (voll) throw new Exception("Datei zu gross fuer ein Paket: " + rels[i]);
+          foreach (string d in neu) { Put(bw, d, new byte[0], cd, cdn); dirs.Add(d); }
+          Put(bw, n, File.ReadAllBytes(full), cd, cdn);
+          i++;
+        }
+        long cdStart = fs.Position;
+        for (int j = 0; j < cd.Count; j++) {
+          byte[] nm = System.Text.Encoding.UTF8.GetBytes(cd[j][0]);
+          bw.Write(0x02014b50u); bw.Write((ushort)20); bw.Write((ushort)10); bw.Write((ushort)0x0800); bw.Write((ushort)0);
+          bw.Write((ushort)0); bw.Write((ushort)0x21); bw.Write((uint)cdn[j][0]); bw.Write((uint)cdn[j][1]); bw.Write((uint)cdn[j][1]);
+          bw.Write((ushort)nm.Length); bw.Write((ushort)0); bw.Write((ushort)0); bw.Write((ushort)0); bw.Write((ushort)0);
+          bw.Write(cd[j][0].EndsWith("/") ? 0x10u : 0u); bw.Write((uint)cdn[j][2]); bw.Write(nm);
+        }
+        long cdLen = fs.Position - cdStart;
+        if (cd.Count > 65535 || fs.Position > 0xFFFFFFFFL) throw new Exception("Paket zu gross (Zip64 kann WoT nicht)");
+        bw.Write(0x06054b50u); bw.Write((ushort)0); bw.Write((ushort)0); bw.Write((ushort)cd.Count); bw.Write((ushort)cd.Count);
+        bw.Write((uint)cdLen); bw.Write((uint)cdStart); bw.Write((ushort)0);
+        bw.Flush();
+      }
+      if (File.Exists(zip)) File.Delete(zip);
+      File.Move(tmp, zip);
+      names.Add(name);
+    }
+    return names.ToArray();
+  }
+  static void Put(BinaryWriter bw, string name, byte[] data, List<string[]> cd, List<long[]> cdn) {
+    long off = bw.BaseStream.Position; uint crc = Crc(data);
+    byte[] nm = System.Text.Encoding.UTF8.GetBytes(name);
+    bw.Write(0x04034b50u); bw.Write((ushort)10); bw.Write((ushort)0x0800); bw.Write((ushort)0); bw.Write((ushort)0); bw.Write((ushort)0x21);
+    bw.Write(crc); bw.Write((uint)data.Length); bw.Write((uint)data.Length); bw.Write((ushort)nm.Length); bw.Write((ushort)0);
+    bw.Write(nm); bw.Write(data);
+    cd.Add(new string[] { name }); cdn.Add(new long[] { crc, data.Length, off });
+  }
+  static uint[] crcT;
+  static uint Crc(byte[] b) {
+    if (crcT == null) { crcT = new uint[256]; for (uint q = 0; q < 256; q++) { uint c = q; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1; crcT[q] = c; } }
+    uint r = 0xFFFFFFFFu; foreach (byte x in b) r = crcT[(r ^ x) & 0xFF] ^ (r >> 8); return r ^ 0xFFFFFFFFu;
+  }
+
   class Lzma {
     byte[] inb; int ip; uint range, code; byte[] o; int op;
     int lc, lp, pb;
@@ -804,13 +896,61 @@ public static class AnnoZip {
 # --- Aslain-Schutz: genau das, was wir installiert haben, nach <WoT>\Aslain_custom_mods spiegeln ---
 # Aslain leert bei jeder Installation mods\<ver> und res_mods\<ver>, kopiert aber am Ende alles aus
 # Aslain_custom_mods\mods\version\ und \res_mods\version\ wieder hinein ("version" = aktuelle Spielversion).
-# Grosse Dateien (Skins) werden als Hardlink angelegt (kein doppelter Platz), sonst kopiert.
+# Mod-Dateien werden als Hardlink angelegt (kein doppelter Platz), sonst kopiert.
 # Seit 06.12.: NUR dieses Programm schreibt dort (nicht mehr Updater/Aufraeum-Skript), nach jedem Installieren
 # und Entfernen. Was nicht mehr installiert ist (abgewaehlt, alte Version), fliegt dort sofort mit raus.
+# Skins (res_mods\<ver>\skins, ~40.000 Dateien) kommen NICHT mehr als Einzeldateien dorthin, sondern als
+# wenige Pakete Aslain_custom_mods\mods\version\anno_hitzone_skins*.wotmod (gleiche Pfade res/skins/...).
+# Im Spiel selbst bleibt alles wie gehabt (Skins als Ordner in res_mods). Die Pakete sind nur die Sicherung:
+# nach einem Aslain-Update liegen sie in mods\<ver>; beim naechsten Installieren mit Anno Mods kommen die
+# Skins wieder als Ordner nach res_mods und die Paket-Kopie in mods\<ver> wird geloescht.
+$SKINPAK = 'anno_hitzone_skins'
+function Skin-Pakete([string]$ac, [string]$resBase, [string]$modsDir, [string[]]$resOrdner) {
+  # Rueckgabe: Liste der Pakete (relativ zu Aslain_custom_mods) oder $null = keine Skins da, alte Sicherung behalten
+  $rels = New-Object System.Collections.Generic.List[string]
+  foreach ($rel in $resOrdner) {
+    $src = Join-Path $resBase $rel
+    if (-not (Test-Path -LiteralPath $src)) { continue }
+    foreach ($f in [IO.Directory]::EnumerateFiles($src, '*', 'AllDirectories')) { $rels.Add($f.Substring($resBase.Length + 1).Replace('\', '/')) }
+  }
+  if ($rels.Count -lt 100) { return $null }
+  Load-AnnoZip
+  # Dateien, die schon ein anderes Paket hat, duerfen nicht rein (sonst laedt WoT unser Paket gar nicht)
+  $fremd = New-Object 'System.Collections.Generic.HashSet[string]'
+  $acM = Join-Path $ac 'mods\version'
+  foreach ($d in @($modsDir, $acM)) {
+    if (-not (Test-Path -LiteralPath $d)) { continue }
+    foreach ($w in Get-ChildItem -LiteralPath $d -Recurse -File -Filter '*.wotmod' -ErrorAction SilentlyContinue) {
+      if ($w.Name -like ($SKINPAK + '*')) { continue }
+      try { foreach ($e in [AnnoZip]::List($w.FullName)) { if (-not $e.EndsWith('/')) { [void]$fremd.Add($e.ToLower()) } } } catch {}
+    }
+  }
+  $nimm = @($rels | Where-Object { -not $fremd.Contains(('res/' + $_).ToLower()) } | Sort-Object)
+  $raus = $rels.Count - $nimm.Count
+  $fp = [AnnoZip]::Fingerprint($resBase, [string[]]$nimm)
+  $stand = Join-Path $ac 'anno_skins_stand.txt'
+  if (Test-Path -LiteralPath $stand) {
+    $s = @(Get-Content -LiteralPath $stand)
+    if ($s.Count -ge 2 -and $s[0] -eq $fp) {
+      $alle = $true; foreach ($n in $s[1..($s.Count - 1)]) { if (-not (Test-Path -LiteralPath (Join-Path $acM $n))) { $alle = $false } }
+      if ($alle) { return ,@($s[1..($s.Count - 1)] | ForEach-Object { 'mods\version\' + $_ }) }
+    }
+  }
+  # Platz pruefen (Pakete sind echte Kopien, keine Hardlinks)
+  $groesse = [AnnoZip]::TotalSize($resBase, [string[]]$nimm)
+  $frei = -1; try { $frei = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($ac))).AvailableFreeSpace } catch {}
+  if ($frei -ge 0 -and $frei -lt $groesse + 1GB) { throw ('zu wenig Platz fuer die Skin-Pakete (' + [math]::Round($groesse / 1GB, 1) + ' GB noetig), alte Sicherung bleibt') }
+  Say ('  packe ' + $nimm.Count + ' Skin-Dateien (' + [math]::Round($groesse / 1GB, 1) + ' GB) in wenige Pakete fuer Aslain_custom_mods ...')
+  Prog 95 'Aslain-Sicherung: Skin-Pakete packen'
+  New-Item -ItemType Directory -Force -Path $acM | Out-Null
+  $namen = [AnnoZip]::PackSkins($acM, $SKINPAK, $resBase, [string[]]$nimm, 3500MB, 60000)
+  Set-Content -LiteralPath $stand -Value (@($fp) + @($namen)) -Encoding UTF8
+  if ($raus -gt 0) { Say ('  (' + $raus + ' Skin-Dateien nicht ins Paket, weil ein anderes Paket sie schon hat)') }
+  return ,@($namen | ForEach-Object { 'mods\version\' + $_ })
+}
 function AslainSpiegel([string]$wot, [string]$modsDir, [string]$ver, [string[]]$modDateien, [string[]]$resOrdner) {
   $ac = Join-Path $wot 'Aslain_custom_mods'
   if (-not (Test-Path -LiteralPath $ac)) { return 'kein Aslain_custom_mods' }
-  $acM = Join-Path $ac 'mods\version'; $acR = Join-Path $ac 'res_mods\version'
   $mark = Join-Path $ac 'anno_mods_liste.txt'   # was wir dort angelegt haben (nur das raeumen wir auch wieder weg)
   $alt = @{}; if (Test-Path -LiteralPath $mark) { foreach ($l in Get-Content -LiteralPath $mark) { if ($l) { $alt[$l] = 1 } } }
   $liste = New-Object System.Collections.Generic.List[string]
@@ -835,27 +975,35 @@ function AslainSpiegel([string]$wot, [string]$modsDir, [string]$ver, [string[]]$
       }
     } else { $r2 = 'mods\version\' + $rel; $n += Link1 $src (Join-Path $ac $r2); $liste.Add($r2) }
   }
+  # Skins als Pakete (keine Skins in res_mods -> bisherige Sicherung bleibt, wie sie ist)
   $resBase = Join-Path $wot ('res_mods\' + $ver)
-  foreach ($rel in $resOrdner) {
-    $src = Join-Path $resBase $rel
-    if (-not (Test-Path -LiteralPath $src)) { continue }
-    foreach ($f in [IO.Directory]::EnumerateFiles($src, '*', 'AllDirectories')) {
-      $r2 = 'res_mods\version\' + $f.Substring($resBase.Length + 1)
-      $n += Link1 $f (Join-Path $ac $r2); $liste.Add($r2)
-    }
-  }
+  $pak = Skin-Pakete $ac $resBase $modsDir $resOrdner
+  if ($null -eq $pak) { foreach ($k in $alt.Keys) { if ($k -like ('mods\version\' + $SKINPAK + '*') -or $k -like 'res_mods\version\*') { $liste.Add($k) } } }
+  else { foreach ($k in $pak) { $liste.Add($k) } }
   # Einstellungen, die Aslain sonst evtl. zuruecksetzt
   $cfg = Join-Path $wot 'mods\configs\skinner\skinner.json'
   if (Test-Path -LiteralPath $cfg) { $r2 = 'mods\configs\skinner\skinner.json'; $d = Join-Path $ac $r2; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $d) | Out-Null; Copy-Item -LiteralPath $cfg -Destination $d -Force; $liste.Add($r2) }
-  # weg, was wir frueher dort hatten und jetzt nicht mehr
+  # weg, was wir frueher dort hatten und jetzt nicht mehr (z.B. die alten ~40.000 Einzeldateien unter res_mods\version\skins)
   $set = @{}; foreach ($x in $liste) { $set[$x] = 1 }
   $weg = 0
-  foreach ($k in $alt.Keys) { if (-not $set.ContainsKey($k)) { $p = Join-Path $ac $k; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force; $weg++ } } }
+  foreach ($k in $alt.Keys) { if (-not $set.ContainsKey($k)) { $p = Join-Path $ac $k; if ([IO.File]::Exists($p)) { [IO.File]::Delete($p); $weg++ } } }
+  # leere Ordner, die dadurch uebrig sind, auch weg (nur unter res_mods\version\skins)
+  foreach ($d in @((Join-Path $ac 'res_mods\version\skins'))) {
+    if (-not (Test-Path -LiteralPath $d)) { continue }
+    $ord = @([IO.Directory]::EnumerateDirectories($d, '*', 'AllDirectories')) | Sort-Object Length -Descending
+    foreach ($o in $ord + @($d)) { if (-not [IO.Directory]::EnumerateFileSystemEntries($o).GetEnumerator().MoveNext()) { [IO.Directory]::Delete($o) } }
+  }
   Set-Content -LiteralPath $mark -Value $liste -Encoding UTF8
-  return ('' + $liste.Count + ' Dateien geschuetzt (' + $n + ' neu, ' + $weg + ' entfernt)')
+  $sk = @($liste | Where-Object { $_ -like ('mods\version\' + $SKINPAK + '*') }).Count
+  return ('' + $liste.Count + ' Dateien geschuetzt, davon ' + $sk + ' Skin-Paket(e) (' + $n + ' neu, ' + $weg + ' alte entfernt)')
 }
 
 function Aslain-Schutz {
+  # Skin-Pakete, die Aslain aus der Sicherung nach mods\<ver> zurueckgespielt hat: raus, sobald die Skins wieder
+  # als Ordner in res_mods liegen (sonst doppelt Platz). Fehlen die Skins in res_mods, bleiben sie liegen.
+  if ((Count-StdSkinFiles) -ge 100) {
+    foreach ($f in @(Get-ChildItem -LiteralPath $MODS -Recurse -File -Filter ($SKINPAK + '*.wotmod') -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $f.FullName -Force; Ok ('Aslain-Rueckspielung aufgeraeumt (Skins liegen wieder in res_mods): ' + (Rel $f.FullName)) }
+  }
   $l = @()
   if (Test-Path -LiteralPath (Join-Path $MODS 'skinner.wotmod')) { $l += 'skinner.wotmod' }
   if (Test-Path -LiteralPath $T_NOSTYLE) { $l += $N_NOSTYLE }
