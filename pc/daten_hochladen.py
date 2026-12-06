@@ -320,6 +320,8 @@ def lauf():
     if st.get('wot') != ver: neu.append('WoT-Version ' + ver)
     if st.get('pakete') != pk: neu.append('Spielpakete geaendert')
     if st.get('pt_sig') != pt_sig: neu.append('ProTanki-Pack')
+    pv = python_stand()
+    if pv and st.get('python') != pv: neu.append('Python-Versionen')   # GitHub soll mit denselben bauen
     if os.path.isdir(HEAT) and 'heatmaps.zip' not in st.get('packs', {}): neu.append('Heatmaps vom PC')
     if not neu and not IMMER and st.get('fertig'):
         log('Nichts Neues (WoT %s).' % ver); return 'nichts'
@@ -350,7 +352,7 @@ def lauf():
     hs = heat_sig()
     if hs: packs['heatmaps.zip'] = alt.get('heatmaps.zip') or hs   # nur einmal hochladen (danach laedt GitHub selbst)
     hoch = [n for n, _ in todo] + [n for n in ('basis.zip', 'protanki.zip', 'heatmaps.zip') if n in packs and alt.get(n) != packs[n]]
-    if not hoch:
+    if not hoch and not (pv and st.get('python') != pv):
         log('Alle Pakete schon auf GitHub.')
     else:
         log('Lade hoch:', ', '.join(hoch))
@@ -369,7 +371,7 @@ def lauf():
         if 'protanki.zip' in hoch:
             log('  protanki.zip (%d MB) ...' % (os.path.getsize(PT_ZIP) >> 20))
             hochladen(rel, 'protanki.zip', PT_ZIP)
-        stand = {'wot': ver, 'zeit': time.strftime('%Y-%m-%d %H:%M'), 'packs': packs, 'python': python_stand()}
+        stand = {'wot': ver, 'zeit': time.strftime('%Y-%m-%d %H:%M'), 'packs': packs, 'python': pv}
         sp = os.path.join(UPL, 'stand.json'); json.dump(stand, open(sp, 'w'), indent=1, sort_keys=True)
         hochladen(rel, 'stand.json', sp)
         # 3) Bau auf GitHub anstossen
@@ -377,7 +379,7 @@ def lauf():
         log('Bau auf GitHub angestossen.')
     try: os.remove(basis)
     except OSError: pass
-    st.update(wot=ver, pakete=pk, pt_sig=pt_sig, packs=packs, fertig=True, zuletzt=time.strftime('%Y-%m-%d %H:%M'))
+    st.update(wot=ver, pakete=pk, pt_sig=pt_sig, packs=packs, fertig=True, python=pv, zuletzt=time.strftime('%Y-%m-%d %H:%M'))
     speichere_state(st)
     return 'hochgeladen' if hoch else 'aktuell'
 
