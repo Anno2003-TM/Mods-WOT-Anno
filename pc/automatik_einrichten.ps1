@@ -65,6 +65,7 @@ Say ''
 $a = Read-Host 'Ersten Upload jetzt starten? Dauert beim ersten Mal lange (ca. 2-3 GB). [J/n]'
 if ($a -notmatch '^[nN]') {
   & $py -u $script --immer
-  if ($LASTEXITCODE -eq 0) { Ok 'Erster Upload fertig. GitHub baut jetzt (Actions-Seite im Repo Mods-WOT-Anno).' }
+  if ($LASTEXITCODE -eq 3) { Ok ('Der Upload laeuft schon im Hintergrund, Fortschritt: ' + (Join-Path $HERE 'automatik_log.txt')) }
+  elseif ($LASTEXITCODE -eq 0) { Ok 'Erster Upload fertig. GitHub baut jetzt (Actions-Seite im Repo Mods-WOT-Anno).' }
   else { Bad ('Upload ging nicht, siehe ' + (Join-Path $HERE 'automatik_log.txt')) }
 }

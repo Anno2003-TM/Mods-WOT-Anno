@@ -386,7 +386,9 @@ def main():
     # nur ein Lauf gleichzeitig
     try:
         if os.path.exists(LOCK_F) and time.time() - os.path.getmtime(LOCK_F) < 6 * 3600:
-            log('Laeuft schon (automatik.lock).'); return
+            log('Laeuft schon im Hintergrund (automatik.lock), Fortschritt steht in automatik_log.txt.')
+            if not AUTO: sys.exit(3)
+            return
         open(LOCK_F, 'w').write(str(os.getpid()))
     except OSError: pass
     try:
