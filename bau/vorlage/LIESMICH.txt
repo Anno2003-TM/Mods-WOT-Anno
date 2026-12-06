@@ -1,0 +1,107 @@
+Anno Mods fuer World of Tanks
+=============================
+
+Enthalten
+1. Hitzone-Skins Erweiterung (Stufe IV-XI)
+   Zusaetzliche Hitzone-Skins fuer alle Panzer (Stufe IV-XI), die im
+   ProTanki-Hitzone-Pack fehlen, im selben weissen Stil. Wie dort wird der
+   Skin nur beim Anvisieren eines Gegners angezeigt.
+   Markiert sind: Munitionslager (Granaten), Kraftstofftank (Kasten mit
+   Flamme), Motor (Zahnrad) und Besatzung (Icons).
+   Moduldaten: Armor Inspector / WOTInspector (https://wotinspector.com) -
+   vielen Dank an reven86 fuer die Erlaubnis, die Heatmap-Daten zu nutzen.
+   Grund-Skins: das ProTanki-Hitzone-Pack (https://hjundaj.com/hit-zones-zoom-effect-protanki/,
+   "Hit_Zones_By_ProTanki.zip"). Laedt der Installer selbst herunter und
+   installiert es mit. Klappt der Download nicht: Zip selbst in den
+   Downloads-Ordner laden (nicht entpacken) und Installer nochmal starten.
+   Immer mit dabei: Tarnungs-Entferner (Tarnung des anvisierten Gegners
+   wird ausgeblendet, damit die Zonen sichtbar sind).
+   Alte Emets-Skins (Aslain bis WoT 2.4.2.0) raeumt der Installer weg
+   (nach <WoT>\hitzone_backup\, nichts wird geloescht).
+
+2. Anpassen-Suche (optional)
+   Garage > Anpassen: oben am Filter-Fenster gibt es ein Feld "Suchen...".
+   Reinklicken und tippen, die Leiste zeigt nur noch passende Teile
+   (2D-Stile, Tarnungen, Embleme, Inschriften usw.). "x" leert die Suche,
+   "Filter zuruecksetzen" ebenfalls.
+   Voraussetzung: net.openwg.gameface (ist im Aslain-Modpack dabei).
+
+3. Replay-Aufraeumer (optional, Standard: nein)
+   Sortiert den replays-Ordner automatisch: einmal bei jedem Spielstart (im
+   Hintergrund) und danach jedes neue Replay nach dem Gefecht.
+   - Ordner nach Modus: Random\<Panzer>, Bollwerk\Stufe X, Vorstoss\Stufe X,
+     Onslaught\Normal bzw. Light, Turnier, Weltkarte, Training usw.
+   - Lesbare Namen: Datum_Modus_Panzer_Karte_Schaden_Aufklaerung_Ergebnis
+   - Random-Gefechte bleiben, wenn Schaden ODER Aufklaerung+Ketten-Hilfe
+     mindestens 1,25x die eigenen HP sind, ausserdem immer: Ace, Orden,
+     erreichte Erfolgsmarkierung, die letzten 7 Tage. Eigener Ordner
+     "3 Erfolgsmarkierungen" fuer die Gefechte, in denen die 3. fiel.
+   - Schwache Randoms, Stufe I-IV und Event-Modi -> replays\aussortiert,
+     Replays alter Spielversionen (nicht mehr abspielbar) -> replays\alte_version
+   - Es wird NIE etwas geloescht. Aussortiertes loeschst du selbst.
+   Einstellungen (Faktoren, Mindeststufe usw.): <WoT>\replay_aufraeumer\einstellungen.txt
+   (entsteht beim ersten Spielstart). Mit installiertem Python gibt es dort
+   ausserdem Replays_aufraeumen.bat (Probelauf, Rueckgaengig mit --rueckgaengig).
+
+4. Minimap groesser (optional, Standard: nein)
+   Macht die Minimap im Gefecht groesser (oder kleiner) als die Stufen, die
+   das Spiel erlaubt - unabhaengig von der Interface-Skalierung.
+   - Groesse einstellen: im Gefecht Strg+Alt halten, links oben in die Minimap
+     klicken (Mauszeiger wird zum Doppelpfeil) und ziehen. Strg+Klick zum
+     Pingen bleibt frei.
+     Beim Loslassen wird die Groesse gespeichert und gilt in jedem Gefecht.
+   - Die Minimap-Tasten aus den WoT-Einstellungen gehen weiter. Aendert das
+     Spiel die Stufe nicht mehr, aendern sie den eigenen Faktor.
+   - Die Karte bleibt unten rechts und wird nie groesser als der freie Platz
+     (Spielerliste oben, Verbrauchsgueter unten in der Mitte).
+   - Nur Groesse, keine Zusatzinfos (erlaubt).
+   Startwert waehlst du im Programm (1,25x bis 2,5x). Einstellung steht in
+   <WoT>\mods\configs\anno_minimap.json ("faktor").
+
+Installation
+1. Zip komplett entpacken (Rechtsklick > Alle extrahieren) und den Ordner
+   BEHALTEN - das Programm holt die Dateien von dort.
+2. WoT schliessen.
+3. "Anno Mods.exe" doppelklicken.
+   Beim ersten Start sagt Windows evtl. "Der Computer wurde durch Windows
+   geschuetzt" (die exe ist nicht signiert): "Weitere Informationen" >
+   "Trotzdem ausfuehren". Geht die exe gar nicht, tut es
+   Anno_Mods_installieren.bat genauso (oeffnet dasselbe Fenster).
+4. Im Fenster die gewuenschten Mods anhaken und auf
+   "Installieren / Aktualisieren" klicken. Das Programm
+   - schaut beim Start selbst auf GitHub nach einer neuen Version, laedt sie
+     und startet neu (ohne Internet geht es mit der vorhandenen weiter),
+   - findet den WoT-Ordner selbst (sonst "Aendern ..." klicken),
+   - nimmt den Mod-Ordner, den WoT wirklich laedt (aus paths.xml),
+   - merkt sich die Haekchen,
+   - installiert das ProTanki-Hitzone-Pack (falls noch nicht da),
+   - kopiert die Hitzone-Erweiterung nach res_mods\<Version>\skins\standard\,
+   - baut den T-832-Skin aus dem T32-Skin des ProTanki-Packs,
+   - installiert mit der Hitzone-Erweiterung automatisch den
+     Tarnungs-Entferner (hitzone.nostyle): die Tarnung eines Gegners wird
+     beim Anvisieren ausgeblendet, damit die Zonen sichtbar sind (3D-Stile
+     bei Gegnern ganz; eigene Panzer und Verbuendete bleiben unveraendert),
+   - nimmt abgewaehlte Mods wieder raus,
+   - raeumt doppelte und alte Kopien weg (sonst gibt es Konflikte im Spiel),
+   - bietet einmal eine Verknuepfung "Anno Mods" auf dem Desktop an.
+5. WoT starten.
+
+Nach Aslain-Update oder WoT-Patch
+Wenn die Mods weg sind: WoT schliessen, "Anno Mods" starten, auf
+Installieren klicken. Fertig. Nach einem WoT-Patch erst Aslain fuer die neue
+Version installieren, dann Anno Mods.
+
+Weitere Knoepfe
+Pruefen = zeigt, ob alles da ist, ob es doppelte Pakete oder doppelte
+          Dateien gibt. Aendert nichts.
+Alles entfernen = nimmt alle Anno-Mods wieder raus (das ProTanki-Pack bleibt,
+          deine Replays bleiben so einsortiert, wie sie sind).
+Log = oeffnet hitzone_installer_log.txt (steht bei Problemen alles drin).
+Fuer Profis: "Anno_Mods_installieren.bat konsole" = altes Konsolen-Menue.
+
+Hinweise
+- Rein optische bzw. Komfort-Mods. Nach der aktuellen Liste verbotener Mods
+  von Wargaming (Stand Nov. 2026) nicht verboten - Nutzung trotzdem auf
+  eigene Verantwortung, Wargaming kann die Regeln jederzeit aendern.
+- Das ProTanki-Pack ist NICHT in dieser Zip, der Installer holt es von
+  hjundaj.com. Der T-832 wird aus dessen T32-Skin gebaut.

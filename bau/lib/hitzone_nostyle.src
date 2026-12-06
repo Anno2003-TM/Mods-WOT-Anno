@@ -1,0 +1,180 @@
+# -*- coding: utf-8 -*-
+# hitzone_nostyle 1.2 (Anno): Tarnung/Lackierung/Decals eines GEGNERS ausblenden, solange er anvisiert ist,
+# 3D-Stile bei Gegnern beim Laden entfernen. Verbuendete und eigener Panzer bleiben unveraendert.
+# 1.2: schreibt ins game.log ([hitzone_nostyle]), was passiert, und Fehler mit Traceback.
+# 1.3: wendet die Tarnung-aus nach 0,2 s und 0,8 s nochmal an (der ProTanki-Skinner baut das Modell
+#      beim Anvisieren um und hat die Tarnung danach wieder drauf gemacht).
+import BigWorld
+import DetachedTurret
+import traceback
+from vehicle_systems import camouflages
+from vehicle_outfit.outfit import Outfit
+from Avatar import PlayerAvatar
+
+VER = '1.3.0'
+_saved = {}
+_leer = {}
+_mod = {}
+_cnt = {'aus': 0, 'an': 0, 'err': 0, 'stil': 0, 'focus': 0, 'nach': 0}
+MAXLOG = 60
+
+
+def _log(*a):
+    try:
+        print '[hitzone_nostyle]', ' '.join([x.encode('utf-8') if isinstance(x, unicode) else str(x) for x in a])
+    except Exception:
+        pass
+
+
+def _err(where):
+    _cnt['err'] += 1
+    if _cnt['err'] <= 30:
+        _log('FEHLER in', where)
+        traceback.print_exc()
+
+
+def _name(vid):
+    try:
+        v = BigWorld.player().arena.vehicles.get(vid)
+        return v['vehicleType'].type.name
+    except Exception:
+        return 'id%s' % vid
+
+
+def _styleName(o):
+    try:
+        s = o.style
+        if s is None:
+            return 'ohne Stil'
+        return 'Stil %s (3D=%s)' % (getattr(s, 'id', '?'), bool(o.modelsSet))
+    except Exception:
+        return '?'
+
+
+_orig = camouflages.prepareBattleOutfit
+
+
+def _decide(o, vd, vid):
+    if not o.modelsSet:
+        return o
+    p = BigWorld.player()
+    t = getattr(p, 'team', 0)
+    a = getattr(p, 'arena', None)
+    if not t or a is None:
+        _log('3D-Stil bleibt (Team noch unbekannt):', _name(vid))
+        return o
+    v = a.vehicles.get(vid)
+    if v is None:
+        return o
+    if v.get('team', t) == t:
+        return o
+    _cnt['stil'] += 1
+    if _cnt['stil'] <= MAXLOG:
+        _log('3D-Stil beim Laden entfernt:', _name(vid), _styleName(o))
+    return Outfit(vehicleCD=vd.makeCompactDescr(), originalCDT=o.originalCustomizationDisplayType)
+
+
+def _patched(outfitCD, vd, vid, isPV):
+    o = _orig(outfitCD, vd, vid, isPV)
+    if isPV:
+        return o
+    try:
+        return _decide(o, vd, vid)
+    except Exception:
+        _err('prepareBattleOutfit')
+        return o
+
+
+def _set(e, on):
+    if e.__class__.__name__ != 'Vehicle':
+        return
+    p = BigWorld.player()
+    if e.publicInfo['team'] == p.team:
+        return
+    a = e.appearance
+    i = e.id
+    if a is None:
+        _log('kein appearance fuer', _name(i))
+        return
+    if not hasattr(a, '_CommonTankAppearance__outfit'):
+        _log('appearance hat kein __outfit (Spiel geaendert?):', a.__class__.__name__)
+        return
+    if on:
+        if i in _saved:
+            return
+        o = a.outfit
+        _saved[i] = o
+        leer = Outfit(vehicleCD=a.typeDescriptor.makeCompactDescr(), originalCDT=o.originalCustomizationDisplayType)
+        _leer[i] = leer
+        a._CommonTankAppearance__outfit = leer
+        camouflages.updateFashions(a)
+        _mod[i] = id(getattr(a, 'compoundModel', None))
+        BigWorld.callback(0.2, lambda: _nochmal(i))
+        BigWorld.callback(0.8, lambda: _nochmal(i))
+        _cnt['aus'] += 1
+        if _cnt['aus'] <= MAXLOG:
+            _log('Tarnung aus:', _name(i), _styleName(o))
+    else:
+        if i not in _saved:
+            return
+        a._CommonTankAppearance__outfit = _saved.pop(i)
+        _leer.pop(i, None); _mod.pop(i, None)
+        camouflages.updateFashions(a)
+        _cnt['an'] += 1
+        if _cnt['an'] <= MAXLOG:
+            _log('Tarnung wieder an:', _name(i))
+
+
+def _nochmal(i):
+    # kurz nach dem Anvisieren nochmal: falls ein anderer Mod (ProTanki-Skinner) das Modell neu gebaut hat
+    try:
+        if i not in _saved:
+            return
+        e = BigWorld.entity(i)
+        a = getattr(e, 'appearance', None)
+        if a is None or getattr(a, 'isDestroyed', False):
+            return
+        cur = a._CommonTankAppearance__outfit
+        neu = id(getattr(a, 'compoundModel', None)) != _mod.get(i)
+        if cur is not _leer.get(i):
+            a._CommonTankAppearance__outfit = _leer[i]
+        camouflages.updateFashions(a)
+        _cnt['nach'] += 1
+        if _cnt['nach'] <= MAXLOG:
+            _log('nochmal aus:', _name(i), 'Modell neu' if neu else 'Modell gleich', 'Outfit ersetzt' if cur is not _leer.get(i) else 'Outfit unseres')
+    except Exception:
+        _err('nochmal')
+
+
+def _focus(self, entity):
+    r = _oF(self, entity)
+    _cnt['focus'] += 1
+    if _cnt['focus'] <= 3:
+        _log('targetFocus kommt an:', getattr(entity, '__class__', type(entity)).__name__)
+    try:
+        _set(entity, True)
+    except Exception:
+        _err('targetFocus')
+    return r
+
+
+def _blur(self, prevEntity):
+    r = _oB(self, prevEntity)
+    try:
+        if prevEntity:
+            _set(prevEntity, False)
+    except Exception:
+        _err('targetBlur')
+    return r
+
+
+try:
+    camouflages.prepareBattleOutfit = _patched
+    DetachedTurret.prepareBattleOutfit = _patched
+    _oF = PlayerAvatar.targetFocus
+    _oB = PlayerAvatar.targetBlur
+    PlayerAvatar.targetFocus = _focus
+    PlayerAvatar.targetBlur = _blur
+    _log(VER, 'aktiv: Tarnung nur bei anvisierten Gegnern aus, 3D-Stile nur bei Gegnern aus')
+except Exception:
+    _err('Start')
