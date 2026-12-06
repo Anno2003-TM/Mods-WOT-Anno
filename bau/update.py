@@ -926,6 +926,37 @@ def release_sig():
     except Exception as e:
         log('Neuestes Release nicht lesbar:', repr(e)[:200]); return None
 
+def release_text(zout, nskins):
+    """Text fuers GitHub-Release: was drin ist (mit Versionen), wie man installiert, Credits."""
+    v = {}
+    try:
+        for n in zipfile.ZipFile(zout).namelist():
+            m = re.match(r'dateien/anno\.(c11n_search|replays|minimap|elo_zusatz)_([\d.]+)\.wotmod$', n)
+            if m: v[m.group(1)] = m.group(2)
+    except Exception: pass
+    def ver(k): return (' ' + v[k]) if k in v else ''
+    z = ['Automatisch gebaut am %s%s.' % (time.strftime('%d.%m.%Y %H:%M'), ' auf GitHub' if CI else ''), '',
+         '### Enthalten', '',
+         '| Mod | Version | Standard |', '|---|---|---|',
+         '| Hitzone-Skins Erweiterung (%s Skins, Stufe IV-XI) + Tarnungs-Entferner | %s | an |' % (nskins, time.strftime('%Y.%m.%d')),
+         '| Anpassen-Suche |%s | an |' % ver('c11n_search')]
+    if 'replays' in v: z.append('| Replay-Aufraeumer |%s | aus |' % ver('replays'))
+    if 'minimap' in v: z.append('| Minimap groesser |%s | aus |' % ver('minimap'))
+    if 'elo_zusatz' in v: z.append('| ELO-Rechner (CalculationElo von wgmods + Zusatz) |%s | aus |' % ver('elo_zusatz'))
+    z += ['', 'Beschreibung aller Mods: https://github.com/%s#readme' % GH_REPO, '',
+          '### Installieren', '',
+          '1. `%s` laden, komplett entpacken und den Ordner behalten.' % GH_ASSET,
+          '2. WoT schliessen, `Anno Mods.exe` starten (Windows-Warnung: "Weitere Informationen" > "Trotzdem ausfuehren").',
+          '3. Mods anhaken, "Installieren / Aktualisieren" klicken.', '',
+          'Das Programm holt sich neue Versionen beim Start selbst. Nach einem Aslain-Update oder WoT-Patch einfach nochmal installieren.',
+          'Voraussetzung fuer die Hitzones: das ProTanki-Hitzone-Pack (laedt das Programm selbst von hjundaj.com, nicht in dieser Zip).', '',
+          '### Credits', '',
+          '- Moduldaten: WOTInspector / Armor Inspector (https://wotinspector.com), mit Erlaubnis von reven86.',
+          '- Hitzone-Pack: ProTanki (https://hjundaj.com/hit-zones-zoom-effect-protanki/), nicht enthalten.',
+          '- CalculationElo: _Under_Pressure_ (https://wgmods.net/7415), nicht enthalten, kommt von wgmods.',
+          '', 'Rein optische bzw. Komfort-Mods, nach der aktuellen Wargaming-Liste nicht verboten. Nutzung auf eigene Verantwortung.']
+    return '\n'.join(z)
+
 def github_upload(zout):
     """Neue Anno-Mods-Zip als GitHub-Release veroeffentlichen (nur wenn github_token.txt da ist)."""
     token = gh_token()
@@ -949,10 +980,7 @@ def github_upload(zout):
             if e.code != 404: raise
             rel = gh_api('POST', api + '/releases', token, {
                 'tag_name': 'v' + ver, 'name': 'Anno Mods ' + ver,
-                'body': ('Automatisch gebaut am %s' + (' auf GitHub' if CI else '') + ': Hitzone-Skins Erweiterung (%s Skins) + Anpassen-Suche + Replay-Aufraeumer + Minimap groesser.\n\nInstallieren: Zip entpacken, "Anno Mods.exe" starten, Mods anhaken, Installieren klicken.\n'
-                         'Das Programm holt sich neue Versionen beim Start selbst. Aeltere Installer: starten, 1 oder 4 waehlen.\n\n'
-                         'Moduldaten: WOTInspector / Armor Inspector (https://wotinspector.com), mit Erlaubnis von reven86.'
-                         % (time.strftime('%d.%m.%Y %H:%M'), nskins)),
+                'body': release_text(zout, nskins),
                 'make_latest': 'true'})
         if any(a['name'] == GH_ASSET for a in rel.get('assets', [])):
             log('Zip ist schon im Release.')

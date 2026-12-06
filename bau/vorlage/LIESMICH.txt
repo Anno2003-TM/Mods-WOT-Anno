@@ -19,11 +19,19 @@ Enthalten
    Alte Emets-Skins (Aslain bis WoT 2.4.2.0) raeumt der Installer weg
    (nach <WoT>\hitzone_backup\, nichts wird geloescht).
 
-2. Anpassen-Suche (optional)
+2. Anpassen-Suche (optional, Standard: ja)
    Garage > Anpassen: oben am Filter-Fenster gibt es ein Feld "Suchen...".
    Reinklicken und tippen, die Leiste zeigt nur noch passende Teile
-   (2D-Stile, Tarnungen, Embleme, Inschriften usw.). "x" leert die Suche,
-   "Filter zuruecksetzen" ebenfalls.
+   (2D-Stile, Tarnungen, Embleme, Inschriften, Lacke usw.).
+   - Favoriten: Rechtsklick auf ein Teil > zu Favoriten. Schalter
+     "Favoriten" zeigt nur diese.
+   - Schalter "Besitz": nur Teile, die du hast (Depot oder auf einem Panzer).
+   - Schalter "Nicht drauf": nur Teile, die nicht auf diesem Panzer sind.
+   - "Angebracht auf: ..." zeigt, auf welchen Panzern ein Teil gerade ist.
+   - Rechtsklick "Abnehmen von: <Panzer>": nimmt einen 2D-Stil oder ein
+     Einzelteil von einem anderen Panzer ab (keine 3D-Stile, keine Miet-
+     oder gebundenen Teile).
+   - "x" oder "Filter zuruecksetzen" leert alles.
    Voraussetzung: net.openwg.gameface (ist im Aslain-Modpack dabei).
 
 3. Replay-Aufraeumer (optional, Standard: nein)
@@ -57,6 +65,16 @@ Enthalten
    - Nur Groesse, keine Zusatzinfos (erlaubt).
    Startwert waehlst du im Programm (1,25x bis 2,5x). Einstellung steht in
    <WoT>\mods\configs\anno_minimap.json ("faktor").
+
+5. ELO-Rechner (optional, Standard: nein)
+   Zeigt im Festungsgefecht, wie viel ELO du bei Sieg/Niederlage bekommst.
+   Das Programm laedt dafuer das Original CalculationElo von _Under_Pressure_
+   (https://wgmods.net/7415) direkt von wgmods.net und installiert dazu
+   unseren Zusatz (anno.elo_zusatz):
+   - merkt sich die letzten Clan-/Festungswerte und nimmt sie, wenn die
+     Wargaming-Schnittstelle nicht antwortet (auch nach Neustart),
+   - Gefechte mit Stufe XI werden mit der 10er-ELO gerechnet.
+   Das Original ist NICHT in dieser Zip.
 
 Installation
 1. Zip komplett entpacken (Rechtsklick > Alle extrahieren) und den Ordner
@@ -103,5 +121,7 @@ Hinweise
 - Rein optische bzw. Komfort-Mods. Nach der aktuellen Liste verbotener Mods
   von Wargaming (Stand Nov. 2026) nicht verboten - Nutzung trotzdem auf
   eigene Verantwortung, Wargaming kann die Regeln jederzeit aendern.
+- Mehr Infos, Fragen und Fehler melden:
+  https://github.com/Anno2003-TM/Mods-WOT-Anno
 - Das ProTanki-Pack ist NICHT in dieser Zip, der Installer holt es von
   hjundaj.com. Der T-832 wird aus dessen T32-Skin gebaut.
