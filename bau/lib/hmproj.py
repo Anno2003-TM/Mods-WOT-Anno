@@ -21,8 +21,9 @@ def density(tex, b):
         D[0:2] *= b[1] * b[2]; D[2:4] *= b[0] * b[2]; D[4:6] *= b[0] * b[1]
         out[t] = D / (64 * 64)
     return out
-def project(m, keys, comp, S, res=512, rng=None):
-    """liefert {texname: {type: grid(res,res) max S}}"""
+def project(m, keys, comp, S, res=512, rng=None, sperre=None):
+    """liefert {texname: {type: grid(res,res) max S}}
+    sperre: (typen, fn(P, N) -> bool-Maske) - dort bekommen diese Typen nichts (z.B. Crew ueber den Ketten)"""
     rng = rng or np.random.default_rng(1)
     pos, uv, tris = m['pos'], m['uv'], m['tris']
     p0, p1, p2 = pos[tris[:, 0]], pos[tris[:, 1]], pos[tris[:, 2]]
@@ -46,6 +47,10 @@ def project(m, keys, comp, S, res=512, rng=None):
         if s.any():
             uu, vv = FACE_UV[f](q[s]); fu[s] = uu; fv[s] = vv
     tx = np.clip((U[:, 0] % 1) * res, 0, res - 1).astype(int); ty = np.clip((U[:, 1] % 1) * res, 0, res - 1).astype(int)
+    gesperrt = None
+    if sperre:
+        N = n[ti] / (np.linalg.norm(n[ti], axis=1, keepdims=True) + 1e-12)
+        gesperrt = sperre[1](P, N)
     out = {}
     tk = np.array([keys.get(k) or '' for k in m['key']], dtype=object)[ti]
     for tname in set(tk):
@@ -57,8 +62,13 @@ def project(m, keys, comp, S, res=512, rng=None):
             R = D.shape[1]
             x = np.minimum(R - 1, (fu[sel] * R).astype(int)); y = np.minimum(R - 1, (fv[sel] * R).astype(int))
             val = D[F[sel], y, x]
+            if gesperrt is not None and t in sperre[0]: val = np.where(gesperrt[sel], 0, val)
             grid = np.zeros((res, res), np.float32)
             np.maximum.at(grid, (ty[sel], tx[sel]), val)
             g[t] = grid
+        if gesperrt is not None:
+            sg = np.zeros((res, res), np.float32)
+            np.maximum.at(sg, (ty[sel], tx[sel]), gesperrt[sel].astype(np.float32))
+            g['sperre'] = sg
         out[tname.lower()] = g
     return out

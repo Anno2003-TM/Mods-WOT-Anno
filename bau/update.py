@@ -1041,8 +1041,8 @@ def main():
             except Exception: pass
             fehlt = getattr(build_all, 'fehlt', 0)
             if sig == old: log('Anno-Mods-Zip ist schon aktuell (gleicher Inhalt wie das neueste Release).')
-            elif fehlt > 30:
-                # Schutz: normal fehlen nur ~10 (keine WOTInspector-Daten). Viel mehr = Heatmaps/Spieldaten kamen
+            elif fehlt > 60:
+                # Schutz: normal fehlen ~10-30 (keine WOTInspector-Daten). Viel mehr = Heatmaps/Spieldaten kamen
                 # nicht an -> lieber KEIN Release als eins mit fehlenden Skins.
                 log('ABBRUCH: %d Panzer ohne Heatmap/Modell - kein neues Release (Heatmaps oder Spieldaten unvollstaendig?).' % fehlt)
             elif old and pause and alter is not None and alter < pause:

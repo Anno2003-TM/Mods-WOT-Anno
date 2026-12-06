@@ -375,6 +375,19 @@ def best_turret(m, turrets):
         if best is None or f > best[0]: best = (f, tc)
     return best
 
+def ueber_ketten(m):
+    """Wanne: Flaechen ausserhalb der Wannenwanne (Kettenabdeckungen, Schutzbleche, Kettenkaesten).
+    Dort sitzt keine Besatzung und kein Motor -> Crew-/Motor-Symbole sind da Unsinn.
+    Breite der Wanne = Boden (unterste 15 % der Hoehe). Seitenwaende (Normale zur Seite) bleiben erlaubt."""
+    p = m['pos']; y0, y1 = float(p[:, 1].min()), float(p[:, 1].max())
+    boden = p[p[:, 1] < y0 + 0.15 * (y1 - y0)]
+    if len(boden) < 8: return None
+    bw = float(np.percentile(np.abs(boden[:, 0]), 95))
+    if bw < 0.3: return None
+    def fn(P, N):
+        return (np.abs(P[:, 0]) > bw + 0.05) & ((N[:, 1] > 0.6) | (np.abs(N[:, 2]) > 0.6))
+    return ((11, 18, 19, 20, 21, 22), fn)
+
 def build_tank(nat, folder, hf, base, OUT):
     hm = hmmod.load(hf); lod = os.path.join(base, 'normal', 'lod0')
     grids = {}; info = []; ORI.clear(); ISL.clear(); MPP.clear()
@@ -389,15 +402,22 @@ def build_tank(nat, folder, hf, base, OUT):
             fit, comp = best_turret(m, hm['turret'])
             if fit < 0.6: info.append('%s:fit%.2f' % (part, fit)); continue
         D = hmproj.density(comp['tex'], comp['b'])
-        if kind == 'turret': D = {t: v for t, v in D.items() if t not in (11, 12)}
+        # Fahrer und Funker sitzen immer in der Wanne, nie im Turm (Treffer am Turm, die sie erwischen, sind Durchschuesse)
+        if kind == 'turret': D = {t: v for t, v in D.items() if t not in (11, 12, 19, 20)}
         S = combine(D, nat, kind)
-        for tn, gg in hmproj.project(m, g, comp, S).items():
+        sperre = ueber_ketten(m) if kind == 'hull' else None
+        for tn, gg in hmproj.project(m, g, comp, S, sperre=sperre).items():
             for t, v in gg.items():
                 cur = grids.setdefault(tn, {}).get(t)
                 grids[tn][t] = v if cur is None else np.maximum(cur, v)
     SIDES.clear()
     if not grids: return 'keine Zonen ' + ' '.join(info)
+    # gesperrte Flaechen (ueber den Ketten) nach dem Glaetten nochmal leeren, sonst laeuft der Wert hinein
+    sp = {tn: ndi.binary_dilation(gg.pop('sperre') > 0, iterations=3) for tn, gg in grids.items() if 'sperre' in gg}
     sm = {tn: {t: smooth(v) for t, v in gg.items()} for tn, gg in grids.items()}
+    for tn, msk in sp.items():
+        for t in (11, 18, 19, 20, 21, 22):
+            if t in sm[tn]: sm[tn][t] = np.where(msk, 0, sm[tn][t])
     M = {}
     for gg in sm.values():
         for t, v in gg.items(): M[t] = max(M.get(t, 0), float(v.max()))
