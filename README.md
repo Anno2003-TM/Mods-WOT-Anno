@@ -2,6 +2,8 @@
 
 Eigene Mods für World of Tanks (EU-Client), gebündelt in einem Programm: **Anno Mods**. Du hakst an, was du willst, das Programm installiert es, hält es aktuell und nimmt Abgewähltes wieder raus.
 
+> Die Hitzone-Skins beruhen fast vollständig auf den Treffer-Daten von [WOTInspector / Armor Inspector](https://wotinspector.com). Vielen Dank an **reven86** für die Erlaubnis, sie zu nutzen.
+
 **Download:** [neuestes Release → `Anno_Mods_WoT.zip`](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest)
 
 | Mod | Version | Was sie macht | Standard |
