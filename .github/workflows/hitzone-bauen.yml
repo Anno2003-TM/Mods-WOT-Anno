@@ -1,0 +1,112 @@
+# Baut die Hitzone-Skins und die Anno-Mods-Zip auf GitHub und veroeffentlicht ein Release,
+# wenn sich der Inhalt geaendert hat (neue Heatmaps, neue Spieldaten vom PC, neue Mod-Version im Repo).
+name: Anno Mods bauen
+
+on:
+  schedule:
+    - cron: '30 2 * * *'          # jede Nacht 03:30 MEZ (Heatmaps von WOTInspector auffrischen)
+  repository_dispatch:
+    types: [daten]                # Tobis PC hat neue Spieldaten hochgeladen (daten_hochladen.py)
+  push:
+    branches: [main]
+    paths: ['bau/**', 'mods/**', 'replay_aufraeumer/**']
+  workflow_dispatch:
+    inputs:
+      alles:
+        description: 'Alle Panzer neu bauen (Cache ignorieren)'
+        type: boolean
+        default: false
+      alle_heatmaps:
+        description: 'Alle abgelaufenen Heatmaps laden, nicht nur 40'
+        type: boolean
+        default: false
+
+concurrency:
+  group: anno-mods-bau
+  cancel-in-progress: false
+
+permissions:
+  contents: write                 # Release im eigenen Repo anlegen
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      TZ: Europe/Berlin
+      DATEN_REPO: Anno2003-TM/Mods-WOT-Anno-Daten
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ordner vorbereiten
+        run: |
+          echo "HZ_WOT=$RUNNER_TEMP/wot" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/wot/hitzone_work/heatmaps"
+
+      - name: Spieldaten vom PC holen (privates Lager)
+        id: daten
+        env:
+          DATEN_TOKEN: ${{ secrets.DATEN_TOKEN }}
+        run: python3 -I bau/ci/daten_holen.py "$HZ_WOT"
+
+      # gleiche Python- und Paketversionen wie auf Tobis PC (stehen in stand.json)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ steps.daten.outputs.py }}
+
+      - name: Python-Pakete (wie auf dem PC)
+        run: |
+          echo "Pakete: ${{ steps.daten.outputs.pip }}"
+          pip install ${{ steps.daten.outputs.pip }}
+
+      - name: Heatmaps und Bau-Ergebnisse vom letzten Lauf
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            bau/build
+            ${{ env.HZ_WOT }}/hitzone_work/heatmaps
+          key: bau-${{ github.run_id }}
+          restore-keys: bau-
+
+      - name: Skins bauen, Zip packen, Release
+        env:
+          HZ_GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HZ_VORLAGE: ${{ github.workspace }}/bau/vorlage
+          HZ_MODS_DIR: ${{ github.workspace }}/mods
+          HZ_ZUSATZ_DIR: ${{ github.workspace }}/mods/zusatz
+          HZ_RA_DIR: ${{ github.workspace }}/replay_aufraeumer
+          PYTHONUNBUFFERED: '1'
+          # naechtlicher Lauf: neues Release hoechstens alle 7 Tage (neue Spieldaten/Mods sofort)
+          HZ_RELEASE_PAUSE_TAGE: ${{ github.event_name == 'schedule' && '7' || '' }}
+        run: |
+          ARGS="--ci --gui"
+          if [ "${{ inputs.alles }}" = "true" ]; then ARGS="$ARGS --alles"; fi
+          if [ "${{ inputs.alle_heatmaps }}" = "true" ]; then ARGS="$ARGS --alle-heatmaps"; fi
+          cd bau
+          python -u update.py $ARGS
+          {
+            echo '### Anno Mods bauen'
+            echo "Spieldaten vom PC: WoT ${{ steps.daten.outputs.wot }}, Stand ${{ steps.daten.outputs.stand }}"
+            echo '```'
+            grep -v '^  hochgeladen ' update_log.txt | tail -n 60
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -q -E 'ABBRUCH|Traceback' update_log.txt; then exit 1; fi
+          grep -q 'Fertig. Bericht' update_log.txt
+
+      - name: Heatmaps und Bau-Ergebnisse merken
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            bau/build
+            ${{ env.HZ_WOT }}/hitzone_work/heatmaps
+          key: bau-${{ github.run_id }}
+
+      - name: Bericht
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bericht
+          path: bau/update_log.txt
+          retention-days: 14

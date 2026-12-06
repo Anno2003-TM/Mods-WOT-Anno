@@ -1,0 +1,15 @@
+# Bau-Ergebnisse (entstehen beim Lauf von bau/update.py)
+bau/build/
+bau/heatmaps/
+bau/hitzone_work/
+bau/zz_hitzone_test.wotmod
+bau/Anno_Mods_WoT.zip
+bau/update_log.txt
+bau/neues_release.txt
+bau/github_token.txt
+__pycache__/
+*.pyc
+!bau/lib/mod_hitzone_nostyle.pyc
+bau/protanki_basis/
+bau/zz_hitzone_friends.wotmod
+bau/*.sig
