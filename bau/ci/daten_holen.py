@@ -94,7 +94,7 @@ def main():
             f.write('wot=%s\nstand=%s\n' % (stand.get('wot'), stand.get('zeit')))
             v = stand.get('python') or {}
             # gleiche Versionen wie auf dem PC (sonst evtl. minimal andere Skins)
-            f.write('py=%s\n' % (v.get('py') or '3.12'))
+            f.write('py=%s\n' % ('.'.join((v.get('py') or '3.12').split('.')[:2])))   # z.B. 3.13 (gibt es sicher)
             pk = ['numpy==' + v['numpy'] if v.get('numpy') else 'numpy',
                   'scipy==' + v['scipy'] if v.get('scipy') else 'scipy',
                   'pillow==' + v['pillow'] if v.get('pillow') else 'pillow>=11.2']
