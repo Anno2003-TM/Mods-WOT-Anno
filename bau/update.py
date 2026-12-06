@@ -879,7 +879,8 @@ def gh_token():
     t = os.environ.get('HZ_GH_TOKEN')
     if t: return t.strip()
     if not os.path.exists(GH_TOKEN_F): return None
-    return open(GH_TOKEN_F, encoding='utf-8-sig').read().strip()
+    z = open(GH_TOKEN_F, encoding='utf-8-sig').read().split()
+    return z[0].strip() if z else ''   # bei mehreren Zeilen der erste Token
 
 def content_sig():
     """Pruefsumme ueber den INHALT der Zip (Skins, Mods, Installer), ohne Datum/Version.

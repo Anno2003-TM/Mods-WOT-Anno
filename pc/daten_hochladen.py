@@ -89,31 +89,39 @@ def pakete():
 
 
 # ---------------- GitHub ----------------
-def token():
+def tokens():
+    """Alle Tokens aus github_token.txt (eine Zeile je Token; der zuletzt funktionierende zuerst)."""
     if not os.path.exists(TOKEN_F): raise SystemExit('github_token.txt fehlt neben daten_hochladen.py.')
-    t = open(TOKEN_F, encoding='utf-8-sig').read().strip()
+    t = [z.strip() for z in open(TOKEN_F, encoding='utf-8-sig').read().split() if z.strip()]
     if not t: raise SystemExit('github_token.txt ist leer.')
+    if _gut[0] in t: t.remove(_gut[0]); t.insert(0, _gut[0])
     return t
+_gut = [None]
 
 
 def gh(method, url, data=None, raw=None, ctype=None, ok404=False):
-    h = {'Authorization': 'Bearer ' + token(), 'Accept': 'application/vnd.github+json',
-         'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'anno-automatik'}
-    body = None
-    if data is not None: body = json.dumps(data).encode(); h['Content-Type'] = 'application/json'
-    if raw is not None: body = raw; h['Content-Type'] = ctype or 'application/octet-stream'
-    if raw is not None and hasattr(raw, 'read'): h['Content-Length'] = str(raw.size)
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=h, method=method), timeout=7200) as r:
-            t = r.read()
-            return json.loads(t) if t else None
-    except urllib.error.HTTPError as e:
-        if ok404 and e.code == 404: return None
-        msg = e.read()[:300].decode('utf-8', 'replace')
-        if e.code in (401, 403, 404):
-            raise SystemExit('GitHub verweigert %s %s (HTTP %d): %s\nDarf der Token in github_token.txt '
-                             '"Contents: Read and write" fuer Mods-WOT-Anno-Daten?' % (method, url.split('?')[0], e.code, msg))
-        raise
+    liste = tokens()
+    for i, tok in enumerate(liste):
+        h = {'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json',
+             'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'anno-automatik'}
+        body = None
+        if data is not None: body = json.dumps(data).encode(); h['Content-Type'] = 'application/json'
+        if raw is not None: body = raw; h['Content-Type'] = ctype or 'application/octet-stream'
+        if raw is not None and hasattr(raw, 'read'):
+            h['Content-Length'] = str(raw.size); raw.f.seek(0); raw.n = 0
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=h, method=method), timeout=7200) as r:
+                t = r.read()
+                _gut[0] = tok
+                return json.loads(t) if t else None
+        except urllib.error.HTTPError as e:
+            if ok404 and e.code == 404 and (i == len(liste) - 1 or _gut[0] == tok): return None
+            msg = e.read()[:300].decode('utf-8', 'replace')
+            if e.code in (401, 403, 404):
+                if i < len(liste) - 1: continue        # naechsten Token aus der Datei probieren
+                raise SystemExit('GitHub verweigert %s %s (HTTP %d): %s\nDarf der Token in github_token.txt '
+                                 '"Contents: Read and write" fuer Mods-WOT-Anno und Mods-WOT-Anno-Daten?' % (method, url.split('?')[0], e.code, msg))
+            raise
 
 
 class Datei:
