@@ -221,6 +221,8 @@ def reskin_sig(MODS):
     fs = sorted(p for src, _ in RESKIN.values() for p in glob.glob(os.path.join(std_dir(MODS), '*', src, '*_AM.dds')))
     return ';'.join('%s:%d' % (os.path.basename(f), os.path.getsize(f)) for f in fs)
 
+MODEL_REFS = {}   # (nation, ordner) klein -> {'normal/lod0/Hull.model', ...} aus den Fahrzeug-Definitionen
+
 def targets(MODS):
     if MODE is None:
         raise SystemExit('ProTanki-Hitzone-Pack nicht gefunden (mod_patch\\protanki\\Hit_Zones_By_ProTanki.zip). '
@@ -235,6 +237,7 @@ def targets(MODS):
         yield n
         for c in n.children: yield from walk(c)
     out = []
+    MODEL_REFS.clear()
     for ni, nat in enumerate(NATIONS):
         r = packed_xml.parse(z.read('scripts/item_defs/vehicles/%s/list.xml' % nat))
         for v in r.children:
@@ -248,8 +251,13 @@ def targets(MODS):
             try:
                 for n in walk(packed_xml.parse(z.read(p))):
                     if isinstance(n.value, str):
-                        m = re.match(r'vehicles/([^/]+)/([^/]+)/', n.value.strip())
-                        if m: folders.add((m.group(1), m.group(2)))
+                        m = re.match(r'vehicles/([^/]+)/([^/]+)/(.*)', n.value.strip())
+                        if m:
+                            folders.add((m.group(1), m.group(2)))
+                            # Modellteile (Wanne, Turm, ...), die das Spiel fuer diesen Ordner laden will -
+                            # auch von Panzern, die wir selbst nicht bauen (geteilte Modellordner)
+                            if m.group(3).lower().endswith('.model'):
+                                MODEL_REFS.setdefault((m.group(1).lower(), m.group(2).lower()), set()).add(m.group(3))
             except Exception:
                 continue
             # Platzhalter = Panzer, die es im Spiel nicht mehr gibt (z.B. alter KV-1, T23)
@@ -561,6 +569,19 @@ def build_all(hz_core, tanks, man, MODS):
                     print('  gebaut %d/%d (%.0f s)' % (i + 1, len(jobs), time.time() - t1), flush=True)
         finally:
             if pool: pool.close(); pool.join()
+    # Sicherheitsnetz: Gibt es unseren Skin-Ordner, laedt das Spiel ALLE Teile aus diesem Ordner von dort.
+    # Fehlt dann ein Teil (z.B. Hull.model, weil die Wanne in einem nicht entpackten Spielpaket lag), stuerzt
+    # WoT beim Laden der Karte ab ("Failed to load model ... Compound building failed", 08.12.2026 mit dem
+    # FV230 Canopener). Solche Panzer bekommen lieber keinen Skin. Prueft auch die Skins aus dem Cache.
+    for t in tanks:
+        key = (t['nat'], t['folder'])
+        if key not in keep: continue
+        miss = unvollstaendig(t['nat'], t['folder'])
+        if not miss: continue
+        keep.discard(key)
+        r = 'Modell unvollstaendig (%s fehlt)' % miss
+        rep[:] = [(n, x) for n, x in rep if n != t['name']] + [(t['name'], r)]
+        if t['name'] in tc: tc[t['name']]['r'] = r
     # Ordner von Panzern entfernen, die nicht mehr gebaut werden (z.B. weil ProTanki jetzt einen Skin hat)
     root = os.path.join(BUILD, *SK.split('/'))
     if os.path.isdir(root):
@@ -576,7 +597,30 @@ def build_all(hz_core, tanks, man, MODS):
         if not r.startswith('ok'): log('  ohne Skin:', n, '-', r)
     log('Skins im Paket:', len(keep))
     build_all.skins = len(keep)
-    build_all.fehlt = sum(1 for n, r in rep if r.strip() in ('keine Heatmap', 'kein Modell'))
+    build_all.fehlt = sum(1 for n, r in rep if r.strip() in ('keine Heatmap', 'kein Modell') or r.startswith('Modell unvollstaendig'))
+
+def unvollstaendig(nat, folder):
+    """Leerer Text, wenn der Skin-Ordner alles hat, was das Spiel daraus laden wird, sonst die fehlende Datei:
+    jedes Modell aus den Fahrzeug-Definitionen, und fuer jede .model-Datei ihr Visual und ihre naechste
+    Detailstufe (parent), soweit die in unserem Skin-Ordner liegen sollen. Gross/klein egal (wie unter Windows)."""
+    d = os.path.join(BUILD, *(SK + '%s/%s' % (nat, folder)).split('/'))
+    files = {}
+    for root, ds, fs in os.walk(d):
+        for f in fs:
+            files[os.path.relpath(os.path.join(root, f), d).replace('\\', '/').lower()] = os.path.join(root, f)
+    for r in sorted(MODEL_REFS.get((nat.lower(), folder.lower()), ())):
+        if r.lower() not in files: return r
+    if not any(k.startswith('normal/') and k.endswith('.model') for k in files): return 'normal/lod0/*.model'
+    own = ('vehicles/tv.protanki.skinner/%s/%s/' % (nat, folder)).lower()
+    for k, f in sorted(files.items()):
+        if not k.endswith('.model'): continue
+        try: txt = open(f, encoding='utf-8', errors='replace').read()
+        except OSError: return k
+        for tag, ext in (('nodefullVisual', '.visual_processed'), ('parent', '.model')):
+            for m in re.finditer(r'<%s>\s*(\S+)\s*</%s>' % (tag, tag), txt):
+                ref = m.group(1).lower()
+                if ref.startswith(own) and ref[len(own):] + ext not in files: return ref[len(own):] + ext
+    return ''
 
 def fernsicht():
     """Hitzone auch auf grosse Entfernung: Neuere Panzer nutzen ab ca. 190 m (lod4) eine kleine
