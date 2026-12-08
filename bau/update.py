@@ -256,7 +256,8 @@ def targets(MODS):
                             folders.add((m.group(1), m.group(2)))
                             # Modellteile (Wanne, Turm, ...), die das Spiel fuer diesen Ordner laden will -
                             # auch von Panzern, die wir selbst nicht bauen (geteilte Modellordner)
-                            if m.group(3).lower().endswith('.model'):
+                            # (nur normal/: crash-, collision- und _skins-Modelle leitet der Skinner nicht um)
+                            if m.group(3).lower().startswith('normal/') and m.group(3).lower().endswith('.model'):
                                 MODEL_REFS.setdefault((m.group(1).lower(), m.group(2).lower()), set()).add(m.group(3))
             except Exception:
                 continue
@@ -283,6 +284,19 @@ def wanted(name, prefixes):
     # lod0 komplett (Geometrie fuer die Zonen-Projektion), lod1+ nur Modell/Visual (fuer die Skin-Detailstufen)
     return m.group(1) == '0' or n.endswith('.model') or n.endswith('.visual_processed')
 
+def model_pakete():
+    """Spielpakete, in denen Panzermodelle liegen koennen. Meist vehicles_level_*, manche (Hummel, FV304, Gonsalo)
+    in shared_content*, seit 2.4.2.1 sogar Wanne/Fahrwerk in particles-part* (FV230 Canopener, Tiger P CFE A).
+    Deshalb alle Pakete ausser HD, Ton, Oberflaeche und Shadern; die ueblichen zuerst (erstes Paket gewinnt).
+    Gelesen wird nur das Inhaltsverzeichnis, das geht auch bei grossen Paketen schnell."""
+    alle = sorted(glob.glob(os.path.join(WOT, 'res', 'packages', '*.pkg')))
+    raus = re.compile(r'(_hd[-.]|^audioww|^gui-|^shaders|^scripts)', re.I)
+    alle = [f for f in alle if not raus.search(os.path.basename(f))]
+    def rang(f):
+        b = os.path.basename(f).lower()
+        return (0 if b.startswith('vehicles_level_') else 1 if b.startswith('shared_content') else 2, b)
+    return sorted(alle, key=rang)
+
 def extract(tanks):
     """Entpackt die noetigen Modelldateien. Nach einem Patch werden nur Dateien neu geschrieben,
     deren Pruefsumme (CRC) sich geaendert hat. Gibt das Verzeichnis {Datei: CRC} zurueck."""
@@ -293,10 +307,7 @@ def extract(tanks):
         try: man = json.load(open(man_f))
         except Exception: raise SystemExit('Keine hochgeladenen Modelldateien (hitzone_work/extract/manifest.json) gefunden.')
         log('Modelldateien vom PC-Upload:', len(man), 'Dateien'); return man
-    # Modelle liegen meist in vehicles_level_*, manche (z.B. Hummel, FV304, Gonsalo) aber in shared_content*
-    pk = []
-    for pat in ('vehicles_level_*.pkg', 'shared_content-part*.pkg', 'shared_content_sandbox-part*.pkg'):
-        pk += sorted(f for f in glob.glob(os.path.join(WOT, 'res', 'packages', pat)) if '_hd' not in os.path.basename(f))
+    pk = model_pakete()
     stamp = {os.path.basename(f): [os.path.getsize(f), int(os.path.getmtime(f))] for f in pk}
     try: old = json.load(open(stamp_f))
     except Exception: old = {}

@@ -82,9 +82,9 @@ def wot_version():
 
 
 def pakete():
-    pk = []
-    for pat in ('scripts.pkg', 'vehicles_level_*.pkg', 'shared_content-part*.pkg', 'shared_content_sandbox-part*.pkg'):
-        pk += sorted(f for f in glob.glob(os.path.join(WOT, 'res', 'packages', pat)) if '_hd' not in os.path.basename(f))
+    sys.path.insert(0, HERE)
+    import update   # gleiche Paketliste wie beim Entpacken (seit 2.4.2.1 auch particles-part*)
+    pk = [os.path.join(WOT, 'res', 'packages', 'scripts.pkg')] + update.model_pakete()
     return {os.path.basename(f): [os.path.getsize(f), int(os.path.getmtime(f))] for f in pk}
 
 
