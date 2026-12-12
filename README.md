@@ -42,7 +42,7 @@ Das Programm findet den WoT-Ordner selbst, nimmt den Mod-Ordner, den WoT wirklic
 
 ## Anno Mod Menu (Einstellungen im Spiel)
 
-Alle Anno-Mods lassen sich im Spiel einstellen: in der Garage unten auf den **Mod-Menu-Knopf** → **Einstellungen öffnen** → **Anno Mod Menu** (oder Strg+P und in der Liste „Anno Mod Menu“).
+Alle Anno-Mods lassen sich im Spiel einstellen: in der Garage **Mod Menu** öffnen (Mod-Menu-Knopf → Einstellungen öffnen → Mod Menu, oder Strg+P) und links **„Anno Mod Menu“** wählen. Jede installierte Anno-Mod hat dort einen eigenen Reiter.
 
 - Es zeigt **nur die Anno-Mods, die installiert sind**, jede mit eigenem Reiter. Eine eigene Menü-Mod braucht es nicht: jede Anno-Mod bringt den kleinen Menü-Kern selbst mit (unter eigenem Dateinamen, damit sich die Pakete nicht stören). Der neueste Kern übernimmt.
 - **Hitzone:** wann die Hitzone-Skins kommen (beim Anvisieren oder per Taste), nur bei Gegnern, aus bei Arty, Umrandung; Tarnung des anvisierten Gegners ausblenden, 3D-Stile bei Gegnern entfernen.
