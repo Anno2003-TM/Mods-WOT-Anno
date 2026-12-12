@@ -16,7 +16,7 @@ Ohne Schluessel: nur auswerten, was schon da ist (oder nichts tun).
 import os, sys, json, time, urllib.request, urllib.error
 from collections import defaultdict
 
-URL = 'https://anno-hitzone-treffer.anno2003.workers.dev'
+URL = 'https://anno-hitzone-treffer.tobias-jordans2003.workers.dev'
 TYP = {'ammoBay': 10, 'engine': 11, 'fuelTank': 12, 'radio': 13, 'commander': 18, 'driver': 19}
 for _n in (1, 2): TYP['radioman%d' % _n] = 20; TYP['gunner%d' % _n] = 21; TYP['loader%d' % _n] = 22
 TEIL = {1: 'hull', 2: 'turret'}

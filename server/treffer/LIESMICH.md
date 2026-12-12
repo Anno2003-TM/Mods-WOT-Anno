@@ -10,7 +10,7 @@ schickt die Datei später nochmal.
 
 1. **Konto:** <https://dash.cloudflare.com/sign-up> – mit E-Mail registrieren und bestätigen. Kein Bezahl-Tarif nötig.
 2. **workers.dev-Adresse:** links **Workers & Pages** (bzw. **Compute (Workers)**) öffnen. Beim ersten Mal fragt
-   Cloudflare nach einer Subdomain (z. B. `anno2003`). Daraus wird die Adresse
+   Cloudflare nach einer Subdomain (z. B. `meinname`). Daraus wird die Adresse
    `https://anno-hitzone-treffer.<subdomain>.workers.dev`. Die Subdomain ist nicht geheim.
 3. **Account-ID:** auf derselben Seite rechts unter **Account Details** → **Account ID** kopieren.
 4. **API-Token:** oben rechts Profil → **My Profile** → **API Tokens** → **Create Token** →

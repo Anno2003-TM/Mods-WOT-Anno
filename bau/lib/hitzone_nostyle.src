@@ -230,7 +230,7 @@ except Exception:
 # nach dem Gefecht in der Garage an den Anno-Server. Keine Spielernamen, keine Account-ID, nichts ueber Gegner
 # ausser der Gefechts-internen Nummer des Schuetzen (nur zum Zuordnen Treffer <-> Modul, danach wertlos).
 # Abschaltbar im Anno Mod Menu (Reiter Hitzone) oder in mods/configs/anno_hitzone.json: "treffer_teilen": false
-TREFFER_URL = 'https://anno-hitzone-treffer.anno2003.workers.dev/v1/treffer'
+TREFFER_URL = 'https://anno-hitzone-treffer.tobias-jordans2003.workers.dev/v1/treffer'
 TREFFER_DIR = os.path.join('mods', 'configs', 'anno_hitzone', 'treffer')
 TREFFER_MAX_DATEIEN = 200
 # Beim Anschauen eines Replays liest die Mod genauso mit, speichert aber nur nach treffer/test/ (wird nie
