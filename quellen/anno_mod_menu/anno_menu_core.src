@@ -24,7 +24,7 @@
 import BigWorld
 import sys
 
-CORE_VERSION = 4
+CORE_VERSION = 5
 TOKEN = object()
 LINKAGE = 'anno.modmenu'
 TITLE = 'Anno Mod Menu'
@@ -217,7 +217,7 @@ def _build():
     except Exception:
         _err('Vorlage')
     _hooks(api)
-    _modsList(api)
+    # kein eigener Eintrag unter "Einstellungen oeffnen" (Tobi 12.12.): nur Reiter im Mod Menu
 
 
 def _onSettings(linkage, settings):
