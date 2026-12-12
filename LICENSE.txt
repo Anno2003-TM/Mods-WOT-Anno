@@ -1,0 +1,60 @@
+Anno Mods für World of Tanks
+Copyright (c) 2026 Anno (GitHub: Anno2003-TM). Alle Rechte vorbehalten.
+All rights reserved.
+
+================================================================================
+DEUTSCH
+================================================================================
+
+Diese Mods („Anno Mods") und alle dazugehörigen Dateien sind urheberrechtlich
+geschützt. Alle Rechte liegen beim Autor (Anno).
+
+ERLAUBT ist:
+  - Die fertigen Mods aus den offiziellen Releases herunterzuladen und im
+    eigenen World-of-Tanks-Client zu benutzen.
+
+NICHT ERLAUBT ist ohne ausdrückliche schriftliche Erlaubnis des Autors:
+  - die Mods oder Teile davon weiterzuverbreiten, hochzuladen, zu spiegeln
+    oder anderswo anzubieten (Websites, Modpacks, Foren, Dateidienste usw.);
+  - die Mods oder ihren Code zu verändern, zu bearbeiten, zu dekompilieren,
+    zurückzuübersetzen oder in eigene Werke einzubauen;
+  - die Mods oder Teile davon unter eigenem Namen oder als eigenes Werk
+    auszugeben.
+
+Aufnahme in Modpacks (z. B. Aslain) ist willkommen, aber nur nach vorheriger
+Absprache mit dem Autor. Der Quellcode wird bei Bedarf privat zur Verfügung
+gestellt; er ist nicht Teil dieser Veröffentlichung.
+
+DRITTANBIETER-DATEN UND CREDITS:
+  - Die Hitzone-Skins beruhen fast vollständig auf den Treffer-Daten von
+    WOTInspector / Armor Inspector (https://wotinspector.com). Die Nutzung
+    erfolgt mit freundlicher Erlaubnis von reven86. Diese Daten gehören ihren
+    jeweiligen Eigentümern.
+  - Die Hitzone-Skins setzen auf dem „Hit Zones By ProTanki"-Pack auf; die
+    dort enthaltenen Inhalte gehören ProTanki.
+  Diese Credits dürfen bei keiner erlaubten Nutzung entfernt werden.
+
+KEINE GEWÄHR: Die Mods werden „wie sie sind" bereitgestellt, ohne jede
+Gewährleistung. Die Nutzung erfolgt auf eigene Gefahr.
+
+================================================================================
+ENGLISH (summary)
+================================================================================
+
+These mods ("Anno Mods") and all accompanying files are copyrighted. All rights
+reserved by the author (Anno).
+
+You MAY download the finished mods from the official releases and use them in
+your own World of Tanks client.
+
+You MAY NOT, without the author's express written permission: redistribute,
+re-upload, mirror or otherwise offer the mods or parts of them; modify, edit,
+decompile, reverse-engineer or incorporate them into other works; or present
+them as your own work. Inclusion in modpacks (e.g. Aslain) is welcome but only
+after prior arrangement with the author. Source code is provided privately on
+request and is not part of this release.
+
+The hit-zone skins are based almost entirely on hit data from WOTInspector /
+Armor Inspector (https://wotinspector.com), used by kind permission of reven86,
+and build on the "Hit Zones By ProTanki" pack (content owned by ProTanki).
+These credits must not be removed. No warranty; use at your own risk.
