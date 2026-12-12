@@ -5,7 +5,7 @@
 #
 # Normalerweise startet man "Anno Mods.exe" (Fenster mit Haekchen, dateien\gui.ps1), das ruft dieses Skript auf.
 # Aufruf ohne Parameter = Konsolen-Menue. Fuer Profis:
-#   installer.ps1 -Aktion installieren|pruefen|entfernen|update|status [-Wot <Ordner>] [-Hitzone ja|nein] [-Anpassen ja|nein] [-Replays ja|nein] [-Minimap ja|nein] [-MinimapFaktor 1.5] [-Elo ja|nein] [-Gunmarks ja|nein] [-Eigene ja|nein] [-KeinPause]
+#   installer.ps1 -Aktion installieren|pruefen|entfernen|update|status [-Wot <Ordner>] [-Hitzone ja|nein] [-Anpassen ja|nein] [-Replays ja|nein] [-ReplayFaktor 1.25] [-Minimap ja|nein] [-MinimapFaktor 1.5] [-Elo ja|nein] [-Gunmarks ja|nein] [-Eigene ja|nein] [-KeinPause]
 #   Gunmarks/Eigene gibt es nur in Tobis eigener Kopie (mod_patch\Anno Mods Tobi, Ordner privat\, vom Anno Updater gefuellt).
 # Der Tarnungs-Entferner (hitzone.nostyle) gehoert fest zur Hitzone-Erweiterung (kein eigenes Haekchen mehr).
 # -Gui: keine Rueckfragen (Fenster fragt vorher), Fortschritt als ##-Zeilen ins Log; -NurUpdate: nur neue Version holen.
@@ -18,6 +18,7 @@ param(
   [string]$Replays = '',
   [string]$Minimap = '',
   [string]$MinimapFaktor = '',
+  [string]$ReplayFaktor = '',   # Replay-Aufraeumer: behalten ab Faktor x eigene HP (Schaden und Aufklaerung)
   [string]$Elo = '',        # ELO-Rechner (CalculationElo-Original von wgmods + unser Zusatz)
   [string]$Gunmarks = '',    # nur in Tobis eigener Kopie (Ordner privat\)
   [string]$Eigene = '',      # nur in Tobis eigener Kopie (Ordner privat\)
@@ -585,7 +586,7 @@ function Do-Update([switch]$Auto, [switch]$Nur) {
   Say 'Jetzt wird installiert ...'
   Write-Host ''
   $args2 = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $DATA 'installer.ps1'), '-Aktion', 'installieren', '-Wot', $script:WOTDIR, '-OhneUpdate')
-  foreach ($kv in @(@('-Hitzone', $Hitzone), @('-Anpassen', $Anpassen), @('-Replays', $Replays), @('-Minimap', $Minimap), @('-MinimapFaktor', $MinimapFaktor), @('-Elo', $Elo), @('-Gunmarks', $Gunmarks), @('-Eigene', $Eigene))) { if ($kv[1]) { $args2 += @($kv[0], $kv[1]) } }
+  foreach ($kv in @(@('-Hitzone', $Hitzone), @('-Anpassen', $Anpassen), @('-Replays', $Replays), @('-Minimap', $Minimap), @('-MinimapFaktor', $MinimapFaktor), @('-ReplayFaktor', $ReplayFaktor), @('-Elo', $Elo), @('-Gunmarks', $Gunmarks), @('-Eigene', $Eigene))) { if ($kv[1]) { $args2 += @($kv[0], $kv[1]) } }
   if ($KeinPause) { $args2 += '-KeinPause' }
   if ($Gui) { $args2 += '-Gui' }
   & powershell @args2
@@ -1128,6 +1129,45 @@ function Set-MMFaktor([string]$f) {
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $p) | Out-Null
   [IO.File]::WriteAllText($p, ('{' + "`n" + '  "faktor": ' + $f + "`n" + '}' + "`n"), (New-Object Text.UTF8Encoding($false)))
 }
+# Replay-Aufraeumer: Faktor steht in <WoT>\replay_aufraeumer\einstellungen.txt (FAKTOR_SCHADEN / FAKTOR_SPOTTING)
+function RA-CfgPath { return (Join-Path (Join-Path $script:WOTDIR 'replay_aufraeumer') 'einstellungen.txt') }
+function Norm-RAFaktor([string]$f) {
+  $f = ('' + $f).Trim().TrimEnd('x').Replace(',', '.')
+  $d = 0.0
+  if (-not [double]::TryParse($f, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return '' }
+  if ($d -lt 0.25) { $d = 0.25 }; if ($d -gt 5.0) { $d = 5.0 }
+  return $d.ToString('0.0#', [Globalization.CultureInfo]::InvariantCulture)
+}
+function Get-RAFaktor {
+  $p = RA-CfgPath
+  if (Test-Path -LiteralPath $p) {
+    foreach ($l in [IO.File]::ReadAllLines($p)) {
+      $m = [regex]::Match($l, '^\s*FAKTOR_SCHADEN\s*=\s*(.+)$')
+      if ($m.Success) { return (Norm-RAFaktor $m.Groups[1].Value) }
+    }
+  }
+  return ''
+}
+function Set-RAFaktor([string]$f) {
+  # setzt FAKTOR_SCHADEN und FAKTOR_SPOTTING, alle anderen Einstellungen bleiben wie sie sind
+  $p = RA-CfgPath
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $p) | Out-Null
+  $lines = New-Object Collections.Generic.List[string]
+  if (Test-Path -LiteralPath $p) { foreach ($l in [IO.File]::ReadAllLines($p)) { $lines.Add($l) } }
+  else { $lines.Add('# Einstellungen Replay-Aufraeumer. Zahlen mit Punkt oder Komma, ja/nein.'); $lines.Add('') }
+  foreach ($k in @('FAKTOR_SCHADEN', 'FAKTOR_SPOTTING')) {
+    $done = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      if ($lines[$i] -match ('^\s*' + $k + '\s*=')) { $lines[$i] = $k + ' = ' + $f; $done = $true }
+    }
+    if (-not $done) {
+      if ($k -eq 'FAKTOR_SCHADEN') { $lines.Add('# Random behalten, wenn eigener Schaden >= Faktor x eigene HP') }
+      else { $lines.Add('# Random behalten, wenn Aufklaerungs- + Kettenschaden >= Faktor x eigene HP') }
+      $lines.Add($k + ' = ' + $f); $lines.Add('')
+    }
+  }
+  [IO.File]::WriteAllLines($p, $lines.ToArray(), (New-Object Text.UTF8Encoding($false)))
+}
 function Has-Gameface([string]$mods) {
   return [bool](Get-ChildItem -LiteralPath $mods -Recurse -File -Filter 'net.openwg.gameface_*.wotmod' -ErrorAction SilentlyContinue | Select-Object -First 1)
 }
@@ -1152,6 +1192,8 @@ if ($Aktion -eq 'status') {
   Emit ('##S replays=' + (JN ($rp.Count -gt 0)))
   Emit ('##S replays_aktuell=' + (JN ($rp.Count -eq 1 -and $SRC_REPL -and (Same-File $SRC_REPL.FullName $rp[0].FullName))))
   Emit ('##S replays_da=' + (JN ([bool]$SRC_REPL)))
+  $rf = Get-RAFaktor; if (-not $rf) { $rf = $set['replays_faktor'] }
+  if ($rf) { Emit ('##S replays_faktor=' + $rf) }
   $mm = @(Find-Minimap $MODS)
   Emit ('##S minimap=' + (JN ($mm.Count -gt 0)))
   Emit ('##S minimap_aktuell=' + (JN ($mm.Count -eq 1 -and $SRC_MM -and (Same-File $SRC_MM.FullName $mm[0].FullName))))
@@ -1330,12 +1372,22 @@ if ($SRC_REPL) {
   $useRepl = Get-Wahl $Replays 'replays' 'n' @(
     'Replay-Aufraeumer: sortiert deinen replays-Ordner automatisch (beim Spielstart und nach jedem Gefecht).',
     '  - Ordner nach Modus: Random\<Panzer>, Bollwerk, Vorstoss, Onslaught, Turnier usw., lesbare Dateinamen',
-    '  - Random: schwache Gefechte (unter 1,25x eigene HP Schaden bzw. Aufklaerung), Stufe I-IV, Event-Modi',
+    '  - Random: schwache Gefechte (unter Faktor x eigene HP Schaden bzw. Aufklaerung, Standard 1,25), Stufe I-IV, Event-Modi',
     '    und Replays alter Spielversionen kommen nach replays\aussortiert bzw. replays\alte_version',
     '  - Ace, Orden, Erfolgsmarkierungen und die letzten 7 Tage bleiben immer',
     '  - Es wird NIE etwas geloescht. Aussortiertes loeschst du selbst, wenn du willst.',
     '  - Einstellungen: <WoT>\replay_aufraeumer\einstellungen.txt') 'Replay-Aufraeumer installieren?'
   $set['replays'] = JN $useRepl; Save-Settings $set
+  if ($useRepl) {
+    # Faktor nur setzen, wenn er ausdruecklich mitgegeben wird; sonst bleibt, was in einstellungen.txt steht
+    $raFaktor = Norm-RAFaktor $ReplayFaktor
+    if (-not $raFaktor -and -not $Gui -and -not $Replays) {
+      $cur = Get-RAFaktor; if (-not $cur) { $cur = '1.25' }
+      $a = Read-Host ('Replay behalten ab wieviel x eigene HP Schaden/Aufklaerung? (z.B. 0,75 / 1 / 1,25 / 1,5 / 2) [' + $cur.Replace('.', ',') + ']')
+      $raFaktor = Norm-RAFaktor $a
+    }
+    if ($raFaktor) { $set['replays_faktor'] = $raFaktor; Save-Settings $set }
+  }
 }
 # Minimap groesser, Standard beim ersten Mal: nein
 $useMM = $false; $mmFaktor = ''
@@ -1425,6 +1477,7 @@ try {
     if (Test-Path -LiteralPath $SRC_RA_DIR) {
       foreach ($f in (Get-ChildItem -LiteralPath $SRC_RA_DIR -File)) { Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $raT $f.Name) -Force }
     }
+    if ($raFaktor) { Set-RAFaktor $raFaktor; Ok ("Replay-Aufraeumer: behalten ab " + $raFaktor + "x eigene HP (" + (Rel (RA-CfgPath)) + ")") }
     Ok ("Replay-Aufraeumer: Einstellungen und Rueckgaengig in " + (Rel $raT) + " (sortiert beim naechsten Spielstart)")
   }
   # 0c) Minimap groesser

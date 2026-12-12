@@ -195,6 +195,7 @@ function Layout-Cards {
     $c.Panel.SetBounds((px 20), $y, $w, $h)
     $c.Edge.Height = $h
     $c.Box.Top = [int](($h - $c.Box.Height) / 2)
+    if ($k -eq 'replays') { $lblRAF.SetBounds($w - (px 160), (px 30), (px 70), (px 20)); $cmbRA.SetBounds($w - (px 88), (px 27), (px 76), (px 24)) }
     if ($k -eq 'minimap') { $lblMMF.SetBounds($w - (px 136), (px 30), (px 46), (px 20)); $cmbMM.SetBounds($w - (px 88), (px 27), (px 76), (px 24)) }
     $y += $h + (px 6)
   }
@@ -204,10 +205,24 @@ function Layout-Cards {
 
 New-Card 'hitzone'  'Hitzone-Skins Erweiterung (Stufe IV–XI)' 'Trefferzonen für Panzer ohne ProTanki-Skin, Tarnung beim Anvisieren aus.'
 New-Card 'anpassen' 'Anpassen-Suche' 'Suche, Favoriten und Filter in Garage › Anpassen.'
-New-Card 'replays'  'Replay-Aufräumer' 'Sortiert Replays nach Modus und Panzer, löscht nie etwas.'
+New-Card 'replays'  'Replay-Aufräumer' 'Sortiert Replays nach Modus und Panzer, löscht nie etwas. Random bleibt ab Faktor x eigene HP Schaden oder Aufklärung.'
 New-Card 'minimap'  'Minimap größer' 'Größer als im Spiel möglich. Strg+Alt + Ecke ziehen.'
 New-Card 'elo'      'ELO-Rechner (CalculationElo)' 'ELO-Änderung im Festungsgefecht (von wgmods.net) + unser Zusatz.'
 $script:cards['minimap'].Rechts = (px 144)
+$script:cards['replays'].Rechts = (px 168)
+$lblRAF = New-Label 'Behalten ab' 0 0 70 24 $script:cards['replays'].Panel $F_SMALL $C_DIM
+$cmbRA = New-Ctl 'ComboBox' 0 0 80 26 $script:cards['replays'].Panel
+$cmbRA.DropDownStyle = 'DropDownList'; $cmbRA.Font = $F_SMALL; $cmbRA.FlatStyle = 'Flat'; $cmbRA.BackColor = $C_CARD; $cmbRA.ForeColor = $C_TEXT
+foreach ($t in @('0,5x', '0,75x', '1x', '1,25x', '1,5x', '1,75x', '2x', '2,5x', '3x')) { [void]$cmbRA.Items.Add($t) }
+$cmbRA.SelectedIndex = 3
+$script:raStart = '1.25'
+function RA-Faktor { return ($cmbRA.SelectedItem.ToString().TrimEnd('x').Replace(',', '.')) }
+function RA-SetFaktor([string]$f) {
+  $t = ($f.Replace('.', ',') -replace ',0+$', '' -replace '(,\d*?)0+$', '$1') + 'x'
+  $i = $cmbRA.Items.IndexOf($t)
+  if ($i -lt 0) { [void]$cmbRA.Items.Add($t); $i = $cmbRA.Items.IndexOf($t) }
+  $cmbRA.SelectedIndex = $i
+}
 $lblMMF = New-Label 'Faktor' 0 0 50 24 $script:cards['minimap'].Panel $F_SMALL $C_DIM
 $cmbMM = New-Ctl 'ComboBox' 0 0 80 26 $script:cards['minimap'].Panel
 $cmbMM.DropDownStyle = 'DropDownList'; $cmbMM.Font = $F_SMALL; $cmbMM.FlatStyle = 'Flat'; $cmbMM.BackColor = $C_CARD; $cmbMM.ForeColor = $C_TEXT
@@ -374,6 +389,8 @@ function Apply-Status([bool]$haekchen) {
   Layout-Cards   # Status-Texte haben andere Breiten
   if ($haekchen) {
     if ($script:st['minimap_faktor']) { MM-SetFaktor $script:st['minimap_faktor'] }
+    if ($script:st['replays_faktor']) { RA-SetFaktor $script:st['replays_faktor'] }
+    $script:raStart = RA-Faktor
     # Häkchen: gemerkte Wahl, sonst was installiert ist, sonst Standard (Hitzone + Anpassen ja, Replays nein)
     $std = @{ hitzone = $true; anpassen = $true; replays = $false; minimap = $false; elo = $TOBI }
     foreach ($k in @($script:cards.Keys)) {
@@ -442,6 +459,8 @@ $btnInst.Add_Click({
   }
   Set-Status 'Installiere …'
   $instArgs = @('-Aktion', 'installieren', '-Hitzone', (JN $hz), '-Anpassen', (JN $an), '-Replays', (JN $rp))
+  # Replay-Faktor nur mitschicken, wenn geändert (sonst bleiben eigene Werte in einstellungen.txt unangetastet)
+  if ($rp -and (RA-Faktor) -ne $script:raStart) { $instArgs += @('-ReplayFaktor', (RA-Faktor)) }
   if ($script:st['minimap_da'] -eq 'ja') { $instArgs += @('-Minimap', (JN $mm), '-MinimapFaktor', (MM-Faktor)) }
   if ($script:st['elo_da'] -eq 'ja') { $instArgs += @('-Elo', (JN $elo)) }
   Start-Inst $instArgs {
