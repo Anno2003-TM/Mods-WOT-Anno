@@ -51,6 +51,7 @@ DEFAULTS = [
     ('STUFEN_ORDNER', 'Bollwerk, Vorstoss', 'Diese Modi bekommen Unterordner pro Stufe (Stufe VI, VIII, X ...)'),
     ('PANZER_ORDNER', 'ja', 'Bei Random Unterordner pro Panzer anlegen'),
     ('UMBENENNEN', 'ja', 'Replays lesbar umbenennen'),
+    ('AUTOMATISCH', 'ja', 'Im Spiel (Mod anno.replays) neue Replays automatisch einsortieren'),
 ]
 
 # constants.ARENA_BONUS_TYPE (Client 2.4.2.0)
@@ -124,14 +125,6 @@ def load_settings():
         for line in f:
             if '=' in line and not line.strip().startswith('#'):
                 seen.add(line.split('=', 1)[0].strip().upper())
-    if cfg.get('MODI_AUSSORTIEREN', '').replace(' ', '').lower() == 'event,frontlinie,training':
-        # alter Standard (Training wird inzwischen behalten)
-        cfg['MODI_AUSSORTIEREN'] = 'Event, Frontlinie'
-        with io.open(SETTINGS, encoding='utf-8', errors='replace') as f:
-            txt = f.read()
-        txt = re.sub(r'(?im)^(\s*MODI_AUSSORTIEREN\s*=).*$', r'\1 Event, Frontlinie', txt)
-        with io.open(SETTINGS, 'w', encoding='utf-8') as f:
-            f.write(txt)
     missing = [(k, v, h) for k, v, h in DEFAULTS if k not in seen]
     if missing:
         with io.open(SETTINGS, 'a', encoding='utf-8') as f:

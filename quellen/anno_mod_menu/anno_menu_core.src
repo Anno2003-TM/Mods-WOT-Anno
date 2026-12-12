@@ -1,0 +1,389 @@
+# -*- coding: utf-8 -*-
+# Anno Mod Menu - gemeinsamer Kern (von Anno, https://github.com/Anno2003-TM/Mods-WOT-Anno)
+#
+# Jede Anno-Mod bringt diese Datei unter einem EIGENEN Namen mit (anno_menu_<mod>.src), denn WoT laedt
+# zwei .wotmod mit derselben Datei gar nicht. Die erste Mod legt das Modul 'anno_mod_menu' in sys.modules an,
+# jede weitere haengt sich nur mit register() an. Kommt spaeter ein neuerer Kern, uebernimmt er die
+# Abschnitte des alteren (adopt). So zeigt das Menue genau die Anno-Mods, die installiert sind.
+#
+# Anzeige ueber die offizielle Schnittstelle von Aslains Mod Menu (gui.aslainMenu, Gameface), sonst ueber
+# gui.modsSettingsApi (izeberg / Flash). Ohne beides passiert nichts, die Mods laufen mit ihren Dateien weiter.
+#
+# Abschnitt einer Mod:
+#   register(key, name, order, items, getValues, onApply, info=None)
+#   items: Liste von Tupeln
+#     ('checkbox', var, text, tooltip)
+#     ('slider',   var, text, min, max, step, format, tooltip)
+#     ('stepper',  var, text, min, max, step, tooltip)
+#     ('dropdown', var, text, [Optionen], tooltip)       Wert = Index
+#     ('hotkey',   var, text, tooltip)                    Wert = Liste von Tastencodes
+#     ('label',    text)
+#     ('spalte',)                                         ab hier rechte Spalte
+#   getValues() -> {var: Wert} aus den Dateien der Mod (die Dateien sind die Wahrheit)
+#   onApply({var: Wert}) -> Mod schreibt ihre Dateien und uebernimmt die Werte sofort
+import BigWorld
+import sys
+
+CORE_VERSION = 4
+TOKEN = object()
+LINKAGE = 'anno.modmenu'
+TITLE = 'Anno Mod Menu'
+URL = 'https://github.com/Anno2003-TM/Mods-WOT-Anno'
+DESC = 'Einstellungen aller installierten Anno-Mods'
+
+SECTIONS = {}
+STATE = {'api': None, 'templates': None, 'apiName': None, 'built': False, 'pending': False,
+         'listAdded': False, 'diag': False, 'hooks': False, 'values': {}, 'icon': None}
+
+
+def _current():
+    """True, wenn dieser Kern der aktive ist (ein neuerer kann ihn abgeloest haben)."""
+    m = sys.modules.get('anno_mod_menu')
+    return m is None or getattr(m, 'TOKEN', None) is TOKEN
+
+
+def _log(*a):
+    try:
+        print '[anno_mod_menu]', ' '.join([x.encode('utf-8') if isinstance(x, unicode) else str(x) for x in a])
+    except Exception:
+        pass
+
+
+def _err(where):
+    _log('FEHLER in', where)
+    import traceback
+    traceback.print_exc()
+
+
+def _getApi():
+    if STATE['api'] is not None:
+        return STATE['api'], STATE['templates']
+    try:
+        from gui.aslainMenu import g_modsSettingsApi, templates
+        STATE['api'], STATE['templates'], STATE['apiName'] = g_modsSettingsApi, templates, 'gui.aslainMenu'
+    except ImportError:
+        pass
+    except Exception:
+        _err('Mod Menu (aslainMenu) laden')
+    if STATE['api'] is None:
+        try:
+            from gui.modsSettingsApi import g_modsSettingsApi, templates
+            STATE['api'], STATE['templates'], STATE['apiName'] = g_modsSettingsApi, templates, 'gui.modsSettingsApi'
+        except ImportError:
+            pass
+        except Exception:
+            _err('Mod Menu (modsSettingsApi) laden')
+    return STATE['api'], STATE['templates']
+
+
+# ---------------------------------------------------------------- Abschnitte
+
+def register(key, name, order, items, getValues, onApply, info=None, icon=None):
+    SECTIONS[key] = {'key': key, 'name': name, 'order': order, 'items': items,
+                     'get': getValues, 'apply': onApply, 'info': info}
+    if icon and not STATE['icon']:
+        try:
+            import ResMgr
+            if ResMgr.isFile(icon):
+                STATE['icon'] = icon
+        except Exception:
+            pass
+    _log('Abschnitt:', name)
+    _schedule()
+
+
+def adopt(old):
+    """Neuerer Kern uebernimmt die Abschnitte eines aelteren."""
+    try:
+        for k, v in getattr(old, 'SECTIONS', {}).items():
+            if k not in SECTIONS:
+                SECTIONS[k] = v
+        o = getattr(old, 'STATE', {})
+        STATE['listAdded'] = o.get('listAdded', False)
+        STATE['hooks'] = o.get('hooks', False)
+        STATE['icon'] = STATE['icon'] or o.get('icon')
+        if o.get('built'):
+            _schedule()
+    except Exception:
+        _err('adopt')
+
+
+def _schedule():
+    if STATE['pending']:
+        return
+    STATE['pending'] = True
+    BigWorld.callback(0.0, _build)
+
+
+def _v(key, var):
+    return '%s_%s' % (key, var)
+
+
+def _fileValues():
+    out = {}
+    for s in SECTIONS.values():
+        try:
+            vals = s['get']() or {}
+            s['ok'] = True
+        except Exception:
+            _err('Werte lesen ' + s['key'])
+            s['ok'] = False   # nichts zurueckschreiben, sonst landen Ersatzwerte in den Dateien
+            vals = {}
+        for var, val in vals.items():
+            out[_v(s['key'], var)] = val
+    return out
+
+
+def _ctl(T, key, it, vals):
+    kind = it[0]
+    if kind == 'label':
+        return T.createLabel(it[1])
+    var = _v(key, it[1])
+    if kind == 'checkbox':
+        return T.createCheckbox(it[2], var, bool(vals.get(var, False)), tooltip=it[3] or '')
+    if kind == 'slider':
+        val = vals.get(var, it[3])
+        try:
+            return T.createSlider(it[2], var, val, it[3], it[4], it[5], it[6], tooltip=it[7] or '')
+        except TypeError:
+            return T.createSlider(it[2], var, val, it[3], it[4], it[5], tooltip=it[7] or '')
+    if kind == 'stepper':
+        return T.createNumericStepper(it[2], var, vals.get(var, it[3]), it[3], it[4], it[5], tooltip=it[6] or '')
+    if kind == 'hotkey':
+        return T.createHotkey(it[2], var, list(vals.get(var) or [-1]), tooltip=it[3] or '')
+    if kind == 'dropdown':
+        return T.createDropdown(it[2], var, T.generateOptions(it[3]), int(vals.get(var, 0)), tooltip=it[4] or '')
+    return None
+
+
+def _template(vals):
+    api, T = _getApi()
+    col1, col2 = [], []
+    tabs = hasattr(T, 'createTab')
+    for s in sorted(SECTIONS.values(), key=lambda x: (x['order'], x['name'])):
+        a, b, right = [], [], False
+        if not tabs:
+            a.append(T.createLabel('<b>%s</b>' % s['name']))
+        for it in s['items']:
+            if it[0] == 'spalte':
+                right = True
+                continue
+            try:
+                c = _ctl(T, s['key'], it, vals)
+            except Exception:
+                _err('Einstellung %s %s' % (s['key'], it[:2]))
+                c = None
+            if c is not None:
+                (b if right else a).append(c)
+        if s.get('info'):
+            b.append(T.createLabel(s['info']))
+        if tabs:
+            col1 += T.createTab(s['name'], a)
+            col2 += T.createTab(s['name'], b or [T.createEmpty(10)])
+        else:
+            col1 += a
+            col2 += b
+    t = {'modDisplayName': TITLE, 'modAuthor': 'Anno', 'modUrl': URL, 'column1': col1, 'column2': col2}
+    return t
+
+
+def _build():
+    STATE['pending'] = False
+    if not _current():
+        return   # ein neuerer Kern hat uebernommen und baut selbst
+    api, T = _getApi()
+    if api is None:
+        if not STATE['built']:
+            _log('kein Mod Menu installiert (aslain.modmenu oder modsSettingsApi) - Mods laufen mit ihren Dateien')
+        STATE['built'] = True
+        return
+    try:
+        vals = _fileValues()
+        saved = api.setModTemplate(LINKAGE, _template(vals), _onSettings) or {}
+        diff = dict((k, v) for k, v in vals.items() if saved.get(k) != v)
+        if diff:
+            new = dict(saved)
+            new.update(vals)
+            api.updateModSettings(LINKAGE, new)
+        STATE['values'] = vals
+        STATE['built'] = True
+        if STATE['icon'] and hasattr(api, 'registerIcon'):
+            try:
+                api.registerIcon(LINKAGE, STATE['icon'])
+            except Exception:
+                _err('registerIcon')
+        _log('im Mod Menu (%s), Reiter: %s' % (STATE['apiName'], ', '.join(
+            [s['name'] for s in sorted(SECTIONS.values(), key=lambda x: (x['order'], x['name']))])))
+    except Exception:
+        _err('Vorlage')
+    _hooks(api)
+    _modsList(api)
+
+
+def _onSettings(linkage, settings):
+    if linkage != LINKAGE or not _current():
+        return
+    for s in SECTIONS.values():
+        pre = s['key'] + '_'
+        mine = dict((k[len(pre):], v) for k, v in settings.items() if k.startswith(pre))
+        old = dict((k[len(pre):], v) for k, v in STATE['values'].items() if k.startswith(pre))
+        if not mine or mine == old or not s.get('ok', True):
+            continue
+        try:
+            s['apply'](mine)
+            _log('uebernommen:', s['name'])
+        except Exception:
+            _err('Uebernehmen ' + s['key'])
+    STATE['values'] = dict((k, v) for k, v in settings.items())
+
+
+def _refresh():
+    """Beim Oeffnen: Werte aus den Dateien holen (z.B. Minimap per Ziehen geaendert)."""
+    api, T = _getApi()
+    if api is None:
+        return
+    try:
+        vals = _fileValues()
+        if any(STATE['values'].get(k) != v for k, v in vals.items()):
+            new = dict(STATE['values'])
+            new.update(vals)
+            STATE['values'] = new
+            api.updateModSettings(LINKAGE, new)
+    except Exception:
+        _err('Auffrischen')
+
+
+def _hooks(api):
+    if STATE['hooks']:
+        return
+    STATE['hooks'] = True
+    try:
+        ev = getattr(api, 'onWindowOpened', None)
+        if ev is not None:
+            ev += lambda *a: _refresh() if _current() else None
+    except Exception:
+        _err('onWindowOpened')
+
+
+# ---------------------------------------------------------------- Eintrag unter "Einstellungen oeffnen"
+
+def _modsList(api):
+    if STATE['listAdded']:
+        return
+    ml = getattr(api, 'modsList', None)
+    if ml is None:
+        try:
+            from gui.modsListApi import g_modsListApi as ml
+        except Exception:
+            ml = None
+    if ml is None:
+        return
+    try:
+        import ResMgr
+        ml.addModification(id=LINKAGE, name=TITLE, description=DESC, icon=STATE['icon'],
+                           enabled=True, login=True, lobby=True, callback=_openFromList)
+        STATE['listAdded'] = True
+    except Exception:
+        _err('Eintrag Einstellungen oeffnen')
+
+
+_OPEN_NAMES = ('openWindow', 'showWindow', 'openMenu', 'showMenu', 'openView', 'showView', 'loadView',
+               'toggleWindow', 'open', 'show')
+
+
+def _diag(api):
+    if STATE['diag']:
+        return
+    STATE['diag'] = True
+    try:
+        m = sys.modules.get(STATE['apiName'] or '')
+        for label, obj in (('Modul', m), ('API', api)):
+            if obj is None:
+                continue
+            names = [n for n in dir(obj) if any(w in n.lower() for w in ('open', 'show', 'view', 'window', 'load'))]
+            _log('DIAG', label, type(obj).__name__, ':', ', '.join(names))
+    except Exception:
+        _err('Diag')
+
+
+def _openFromList(*a):
+    m = sys.modules.get('anno_mod_menu')
+    if m is not None and getattr(m, 'TOKEN', None) is not TOKEN:
+        return m.openMenu()
+    return openMenu()
+
+
+def openMenu(*a):
+    api, T = _getApi()
+    if api is None:
+        return
+    _refresh()
+    try:
+        if hasattr(api, 'setWindowSelectedMod'):
+            api.setWindowSelectedMod(LINKAGE)
+    except Exception:
+        _err('setWindowSelectedMod')
+    cands = []
+    m = sys.modules.get(STATE['apiName'] or '')
+    for obj in (api, m):
+        if obj is None:
+            continue
+        for n in _OPEN_NAMES:
+            f = getattr(obj, n, None)
+            if callable(f):
+                cands.append((n, f))
+    # izeberg / Flash: gui.modsSettingsApi.view.loadView(api)
+    try:
+        from gui.modsSettingsApi.view import loadView as lv
+        cands.append(('view.loadView', lambda: lv(api)))
+    except Exception:
+        pass
+    for n, f in cands:
+        for args in ((), (api,)):
+            try:
+                f(*args)
+                _log('Fenster geoeffnet ueber', n)
+                return
+            except TypeError:
+                continue
+            except Exception:
+                _err('oeffnen ' + n)
+                break
+    _diag(api)
+    _log('Fenster konnte nicht direkt geoeffnet werden - bitte ueber den Mod-Menu-Knopf (Strg+P) oeffnen')
+    try:
+        from gui import SystemMessages
+        SystemMessages.pushMessage(u'Anno Mod Menu: im Mod Menu (Strg+P) unter „Anno Mod Menu“.',
+                                   SystemMessages.SM_TYPE.Information)
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- Hilfen fuer fremde Mod-Menu-Eintraege
+
+def setOtherSettings(linkage, values):
+    """Werte eines anderen Eintrags setzen, wie wenn der Spieler sie dort uebernommen haette:
+    speichern (updateModSettings) und dessen Mod benachrichtigen (Ereignis onSettingsChanged)."""
+    api, T = _getApi()
+    if api is None:
+        return False
+    try:
+        api.updateModSettings(linkage, values)
+        ev = getattr(api, 'onSettingsChanged', None)
+        if ev is not None:
+            ev(linkage, values)
+        return True
+    except Exception:
+        _err('setOtherSettings ' + linkage)
+        return False
+
+
+def translate(linkage, mapping):
+    """Texte eines anderen Eintrags uebersetzen (offizielle registerModTranslation, nur Anzeige)."""
+    api, T = _getApi()
+    if api is None or not hasattr(api, 'registerModTranslation'):
+        return
+    try:
+        api.registerModTranslation(linkage, mapping)
+    except Exception:
+        _err('Uebersetzung ' + linkage)

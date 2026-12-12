@@ -1,0 +1,979 @@
+# -*- coding: utf-8 -*-
+# Suche im Anpassen-Menue (Garage > Anpassen), von Anno.
+# Suchfeld filtert das Karussell nach Namen. Ab 1.2.0: Favoriten (Rechtsklick auf ein Teil),
+# Schalter Favoriten / Besitz / Nicht drauf, und im Rechtsklick-Menue "Angebracht auf: ...".
+# Ab 1.3.0: 2D-Stile per Rechtsklick von einem anderen Panzer abnehmen ("Abnehmen von: ...").
+# Ab 1.4.0: auch Einzelteile (3D-Anbauteile, Embleme, Inschriften, Projektionen, Lack, Tarnung ...), keine 3D-Stile.
+# Ab 1.5.0: Reiter 'Anpassen-Suche' im Anno Mod Menu (Suchfeld an/aus, Position, Haken 'An anderen Fahrzeugen').
+import BigWorld
+
+LOG_PREFIX = '[c11n_search]'
+
+
+def _log(*args):
+    try:
+        print LOG_PREFIX, ' '.join([str(a) for a in args])
+    except Exception:
+        pass
+
+
+class _State(object):
+    query = u''
+    typing = False
+    panel = None          # aktuelles CustomizationBottomPanel
+    favOnly = False       # nur Favoriten
+    ownedOnly = False     # nur was ich besitze
+    notOnVeh = False      # nur was noch nicht auf diesem Panzer ist
+
+
+S = _State()
+
+_TOGGLES = (('fav', 'favOnly', 'Favoriten'), ('owned', 'ownedOnly', 'Besitz'),
+            ('notOnVeh', 'notOnVeh', 'Nicht drauf'))
+
+
+def _anyToggle():
+    return S.favOnly or S.ownedOnly or S.notOnVeh
+
+
+def _isFiltering():
+    return bool(_fold(S.query).strip()) or _anyToggle()
+
+
+# ---------------------------------------------------------------- Favoriten
+_FAVS = set()
+
+
+def _favPath():
+    import os
+    return os.path.join('mods', 'configs', 'c11n_search_favoriten.json')
+
+
+# Haken "An anderen Fahrzeugen" im Filterfenster: bei jedem Spielstart an, Abwahl gilt nur bis zum Beenden
+_OPTS = {'andereFahrzeuge': True}
+
+
+def _installOtherVehDefault():
+    from gui.Scaleform.daapi.view.lobby.customization import customization_carousel as cc
+    from gui.Scaleform.daapi.view.lobby.customization import filter_popover as fp
+    F = cc.SimpleCarouselFilter
+    origInit = F.__init__
+    origClear = F.clear
+
+    def __init__(self, criteria, requirements=None, inverse=False):
+        origInit(self, criteria, requirements=requirements, inverse=inverse)
+        if inverse:   # nur der Filter "An anderen Fahrzeugen" ist invers
+            self.update(_OPTS['andereFahrzeuge'])
+
+    def clear(self):
+        origClear(self)
+        if self.isInverse:
+            self.update(_OPTS['andereFahrzeuge'])
+    F.__init__ = __init__
+    F.clear = clear
+
+    P = fp.FilterPopover
+    origSet = P.setHideOnAnotherVeh
+
+    def setHideOnAnotherVeh(self, value):
+        try:
+            if bool(value) != _OPTS['andereFahrzeuge']:
+                _OPTS['andereFahrzeuge'] = bool(value)
+                _log('An anderen Fahrzeugen (bis Spielende)', _OPTS['andereFahrzeuge'])
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        return origSet(self, value)
+    P.setHideOnAnotherVeh = setHideOnAnotherVeh
+    _log('Haken An anderen Fahrzeugen: Standard an')
+
+
+def _loadFavs():
+    try:
+        import json, os
+        path = _favPath()
+        if os.path.isfile(path):
+            with open(path, 'rb') as f:
+                data = json.load(f)
+            _FAVS.clear()
+            for cd in data.get('favoriten', []):
+                try:
+                    _FAVS.add(int(cd))
+                except Exception:
+                    pass
+        _log('Favoriten geladen', len(_FAVS))
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+
+def _saveFavs():
+    try:
+        import json, os
+        path = _favPath()
+        d = os.path.dirname(path)
+        if not os.path.isdir(d):
+            os.makedirs(d)
+        tmp = path + '.tmp'
+        with open(tmp, 'wb') as f:
+            json.dump({'favoriten': sorted(_FAVS)}, f, indent=1)
+        if os.path.exists(path):
+            os.remove(path)
+        os.rename(tmp, path)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+
+def _toggleFav(intCD):
+    if intCD in _FAVS:
+        _FAVS.discard(intCD)
+        _log('Favorit entfernt', intCD)
+    else:
+        _FAVS.add(intCD)
+        _log('Favorit hinzugefuegt', intCD)
+    _saveFavs()
+    if S.favOnly:
+        _refresh()
+    else:
+        _refresh(rebuild=False)
+
+
+# ---------------------------------------------------------------- Besitz / auf diesem Panzer
+def _vehCD():
+    try:
+        from CurrentVehicle import g_currentVehicle
+        return g_currentVehicle.item.intCD
+    except Exception:
+        return None
+
+
+def _c11nCtx():
+    try:
+        from helpers import dependency
+        from skeletons.gui.customization import ICustomizationService
+        return dependency.instance(ICustomizationService).getCtx()
+    except Exception:
+        return None
+
+
+def _isOwned(item, ctx, vehCD):
+    try:
+        if ctx is not None and ctx.mode.getItemInventoryCount(item) > 0:
+            return True
+    except Exception:
+        pass
+    try:
+        if vehCD is not None and item.fullInventoryCount(vehCD) > 0:
+            return True
+    except Exception:
+        pass
+    try:
+        return item.installedCount() > 0
+    except Exception:
+        return False
+
+
+def _appliedOnVehicle(ctx):
+    """intCDs, die gerade (inkl. ungespeicherter Aenderungen) auf dem Panzer sind."""
+    result = set()
+    if ctx is None:
+        return result
+    try:
+        result.update(ctx.mode.getAppliedItems(isOriginal=False))
+    except Exception:
+        pass
+    try:
+        for outfit in ctx.mode.outfits.values():
+            if outfit is not None:
+                result.update(outfit.items())
+    except Exception:
+        pass
+    try:
+        style = ctx.mode.modifiedStyle
+        if style is not None:
+            result.add(style.intCD)
+    except Exception:
+        pass
+    return result
+
+
+def _isOnVehicle(item, applied, vehCD):
+    if item.intCD in applied:
+        return True
+    try:
+        return vehCD is not None and item.installedCount(vehCD) > 0
+    except Exception:
+        return False
+
+
+def _vehicleNames(item, limit=5):
+    try:
+        from helpers import dependency
+        from skeletons.gui.shared import IItemsCache
+        items = dependency.instance(IItemsCache).items
+        names = []
+        for cd in item.getInstalledVehicles():
+            try:
+                v = items.getItemByCD(cd)
+                names.append(_toUnicode(v.shortUserName))
+            except Exception:
+                pass
+        names.sort(key=lambda n: n.lower())
+        return names
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return []
+
+
+# ---------------------------------------------------------------- Schnell-Abbau (Stile 2D/3D und Einzelteile)
+def _canDemount(item):
+    try:
+        if item.isRentable or item.isVehicleBound:
+            return False
+        if getattr(item, 'isStyleOnly', False):
+            return False
+        if _isStyle(item) and item.is3D:   # 3D-Stile bewusst nicht (Tobi: nur 2D-Stile + Einzelteile)
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def _isStyle(item):
+    from gui.shared.gui_items import GUI_ITEM_TYPE
+    return item.itemTypeID == GUI_ITEM_TYPE.STYLE
+
+
+def _otherVehicles(item):
+    """[(vehIntCD, Name)] der anderen Panzer, auf denen das Teil angebracht ist."""
+    out = []
+    try:
+        from helpers import dependency
+        from skeletons.gui.shared import IItemsCache
+        items = dependency.instance(IItemsCache).items
+        cur = _vehCD()
+        for cd in item.getInstalledVehicles():
+            if cd == cur:
+                continue
+            try:
+                out.append((cd, _toUnicode(items.getItemByCD(cd).shortUserName)))
+            except Exception:
+                pass
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    out.sort(key=lambda x: x[1].lower())
+    return out
+
+
+def _sysMsg(text, error=False):
+    try:
+        from gui import SystemMessages
+        t = SystemMessages.SM_TYPE.Error if error else SystemMessages.SM_TYPE.Information
+        if isinstance(text, unicode):
+            text = text.encode('utf-8')
+        SystemMessages.pushMessage(text, type=t)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+
+def _demountStyle(styleCD, vehIntCD):
+    from helpers import dependency
+    from skeletons.gui.shared import IItemsCache
+    from skeletons.gui.customization import ICustomizationService
+    from items.components.c11n_constants import SeasonType
+    from items.customizations import parseOutfitDescr
+    from vehicle_outfit.outfit import Outfit
+    from gui.shared.gui_items.processors.common import OutfitApplier
+    itemsCache = dependency.instance(IItemsCache)
+    service = dependency.instance(ICustomizationService)
+    style = itemsCache.items.getItemByCD(styleCD)
+    veh = itemsCache.items.getItemByCD(vehIntCD)
+    name = _toUnicode(veh.shortUserName)
+    styleName = _toUnicode(style.userName)
+    if getattr(veh, 'isInBattle', False) or getattr(veh, 'isLocked', False):
+        _sysMsg(u'Anpassen-Suche: %s ist gerade im Gefecht oder gesperrt, Stil nicht abgenommen.' % name, error=True)
+        return
+    # nur abnehmen, wenn genau dieser Stil auf dem Panzer ist. Das Spiel speichert Stile im
+    # gemeinsamen Outfit (SeasonType.ALL), nicht in den Jahreszeiten-Outfits.
+    found = False
+    for season in (SeasonType.ALL,) + tuple(SeasonType.COMMON_SEASONS):
+        try:
+            comp = parseOutfitDescr(itemsCache.items.inventory.getOutfitData(vehIntCD, season))
+            if comp.styleId and comp.styleId == style.id:
+                found = True
+                break
+        except Exception:
+            import traceback
+            traceback.print_exc()
+    if not found and vehIntCD in style.getInstalledVehicles():
+        found = True   # Spiel sagt selbst, dass er drauf ist
+    if not found:
+        _sysMsg(u'Anpassen-Suche: %s ist nicht auf %s.' % (styleName, name), error=True)
+        return
+    vehDescrCD = veh.descriptor.makeCompactDescr()
+    data = []
+    for season in SeasonType.COMMON_SEASONS:
+        data.append((service.getEmptyOutfitWithNationalEmblems(vehDescrCD), season))
+    try:
+        common = parseOutfitDescr(itemsCache.items.inventory.getOutfitData(vehIntCD, SeasonType.ALL))
+        commonOutfit = Outfit(component=common, vehicleCD=vehDescrCD)
+        commonOutfit.removeStyle()
+        data.append((commonOutfit, SeasonType.ALL))
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    _log('Stil abnehmen', styleCD, 'von', vehIntCD)
+
+    def done(result):
+        ok = bool(getattr(result, 'success', False))
+        _log('Stil abnehmen Ergebnis', ok, getattr(result, 'userMsg', ''))
+        if ok:
+            _sysMsg(u'Anpassen-Suche: %s von %s abgenommen, liegt jetzt im Depot.' % (styleName, name))
+        else:
+            _sysMsg(u'Anpassen-Suche: %s konnte nicht von %s abgenommen werden.' % (styleName, name), error=True)
+        BigWorld.callback(1.0, lambda: _refresh())
+
+    # request() ist @adisp_async: liefert eine Funktion, die mit dem Callback aufgerufen werden muss
+    OutfitApplier(veh, data).request()(done)
+
+
+def _toggleFilter(name):
+    for key, attr, _label in _TOGGLES:
+        if key == name:
+            setattr(S, attr, not getattr(S, attr))
+            _log('Schalter', key, getattr(S, attr))
+            _refresh()
+            return
+
+# ---------------------------------------------------------------- Text helpers
+_FOLD = {u'\xe4': u'ae', u'\xf6': u'oe', u'\xfc': u'ue', u'\xdf': u'ss',
+         u'\xe9': u'e', u'\xe8': u'e', u'\xea': u'e', u'\xe1': u'a', u'\xe0': u'a',
+         u'\xf3': u'o', u'\xed': u'i', u'\xfa': u'u', u'\xe7': u'c', u'\xf1': u'n'}
+
+
+def _toUnicode(s):
+    if s is None:
+        return u''
+    if isinstance(s, unicode):
+        return s
+    try:
+        return str(s).decode('utf-8', 'ignore')
+    except Exception:
+        return u''
+
+
+def _fold(s):
+    s = _toUnicode(s).lower()
+    out = []
+    for ch in s:
+        out.append(_FOLD.get(ch, ch))
+    return u''.join(out)
+
+
+_nameCache = {}
+
+
+def _itemText(item):
+    try:
+        key = item.intCD
+    except Exception:
+        key = None
+    if key is not None and key in _nameCache:
+        return _nameCache[key]
+    parts = []
+    for attr in ('userName', 'longUserName', 'shortUserName'):
+        try:
+            v = getattr(item, attr)
+            if v:
+                parts.append(_fold(v))
+        except Exception:
+            pass
+    txt = u' | '.join(parts)
+    if key is not None:
+        _nameCache[key] = txt
+    return txt
+
+
+def _matches(item):
+    q = _fold(S.query).strip()
+    if not q:
+        return True
+    txt = _itemText(item)
+    for word in q.split():
+        if word not in txt:
+            return False
+    return True
+
+
+def _panelAlive():
+    p = S.panel
+    if p is None:
+        return False
+    try:
+        return not p.isDisposed()
+    except Exception:
+        return True
+
+
+# ---------------------------------------------------------------- Gameface-Suchfeld
+_CFG = {'x': 162, 'fromBottom': 526, 'enabled': True, 'toggleRow': 24, 'andereFahrzeuge': True}
+
+
+def _loadCfg():
+    try:
+        import json, os
+        path = os.path.join('mods', 'configs', 'c11n_search.json')
+        if os.path.isfile(path):
+            with open(path, 'rb') as f:
+                data = json.load(f)
+            for k in _CFG:
+                if k in data:
+                    _CFG[k] = data[k]
+            _log('config', path, _CFG)
+        _OPTS['andereFahrzeuge'] = bool(_CFG.get('andereFahrzeuge', True))
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+
+_GF = {'window': None, 'view': None}
+
+
+def _screenInfo():
+    W = H = 0
+    scale = 1.0
+    try:
+        import GUI
+        W, H = GUI.screenResolution()[:2]
+    except Exception:
+        pass
+    try:
+        from helpers import dependency
+        from skeletons.account_helpers.settings_core import ISettingsCore
+        core = dependency.instance(ISettingsCore)
+        scale = float(core.interfaceScale.get()) or 1.0
+    except Exception:
+        pass
+    return W, H, scale
+
+
+def _buildGameface():
+    from frameworks.wulf import ViewModel, ViewSettings, ViewFlags, WindowFlags, WindowLayer
+    from gui.impl.pub import ViewImpl
+    from gui.impl.pub.window_impl import WindowImpl
+    from gui.impl.gen import R
+
+    class C11nSearchModel(ViewModel):
+        def __init__(self, properties=4, commands=2):
+            super(C11nSearchModel, self).__init__(properties=properties, commands=commands)
+
+        def _initialize(self):
+            super(C11nSearchModel, self)._initialize()
+            self._addStringProperty('text', S.query.encode('utf-8'))
+            self._addBoolProperty('favOnly', S.favOnly)
+            self._addBoolProperty('ownedOnly', S.ownedOnly)
+            self._addBoolProperty('notOnVeh', S.notOnVeh)
+            self.onSearch = self._addCommand('onSearch')
+            self.onToggle = self._addCommand('onToggle')
+
+        def setText(self, value):
+            self._setString(0, value)
+
+        def setToggles(self, fav, owned, notOnVeh):
+            self._setBool(1, fav)
+            self._setBool(2, owned)
+            self._setBool(3, notOnVeh)
+
+    class C11nSearchView(ViewImpl):
+        def __init__(self):
+            layoutID = _layoutID(R)
+            settings = ViewSettings(layoutID, flags=ViewFlags.VIEW, model=C11nSearchModel())
+            super(C11nSearchView, self).__init__(settings)
+
+        @property
+        def viewModel(self):
+            return super(C11nSearchView, self).getViewModel()
+
+        def _getEvents(self):
+            return ((self.viewModel.onSearch, self.__onSearch),
+                    (self.viewModel.onToggle, self.__onToggle))
+
+        def __onToggle(self, args=None):
+            name = ''
+            try:
+                name = str(args.get('name', '')) if args is not None else ''
+            except Exception:
+                try:
+                    name = str(args['name'])
+                except Exception:
+                    name = ''
+            if name:
+                _toggleFilter(name)
+
+        def __onSearch(self, args=None):
+            text = u''
+            try:
+                text = _toUnicode(args.get('text', '')) if args is not None else u''
+            except Exception:
+                try:
+                    text = _toUnicode(args['text'])
+                except Exception:
+                    text = u''
+            if text != S.query:
+                S.query = text
+                _refresh(syncField=False)
+
+        def setText(self, text):
+            try:
+                with self.viewModel.transaction() as m:
+                    m.setText(text.encode('utf-8'))
+                    m.setToggles(bool(S.favOnly), bool(S.ownedOnly), bool(S.notOnVeh))
+            except Exception:
+                import traceback
+                traceback.print_exc()
+
+    class C11nSearchWindow(WindowImpl):
+        def __init__(self, content):
+            super(C11nSearchWindow, self).__init__(WindowFlags.WINDOW, content=content, layer=WindowLayer.TOP_WINDOW)
+
+    return C11nSearchView, C11nSearchWindow
+
+
+_GF_CLASSES = None
+
+
+def _layoutID(R):
+    node = getattr(R, 'mods', None)
+    for key in ('c11n_search', 'views', 'C11nSearch'):
+        node = node.dyn(key) if node is not None else None
+    lid = node() if node is not None else -1
+    _log('layoutID', lid)
+    return lid
+
+
+def _placeWindow():
+    wnd = _GF['window']
+    if wnd is None:
+        return
+    try:
+        W, H, scale = _screenInfo()
+        x = int(_CFG['x'])
+        y = int(H / scale - float(_CFG['fromBottom']) - float(_CFG['toggleRow'])) if H else 500
+        ok = wnd.move(x, y)
+        _log('Feld platziert', 'screen', W, H, 'scale', scale, 'x', x, 'y', y, 'ok', ok,
+             'pos', wnd.position, 'size', wnd.size)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+
+def _showField():
+    global _GF_CLASSES
+    if not _CFG.get('enabled', True) or _GF['window'] is not None:
+        return
+    try:
+        if _GF_CLASSES is None:
+            _GF_CLASSES = _buildGameface()
+        View, Wnd = _GF_CLASSES
+        view = View()
+        wnd = Wnd(view)
+        _GF['view'] = view
+        _GF['window'] = wnd
+        wnd.load()
+        BigWorld.callback(0.3, _placeWindow)
+        BigWorld.callback(1.5, _placeWindow)
+        _log('Feld geoeffnet')
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        _GF['window'] = None
+        _GF['view'] = None
+
+
+def _hideField():
+    wnd = _GF['window']
+    _GF['window'] = None
+    _GF['view'] = None
+    if wnd is not None:
+        try:
+            wnd.destroy()
+        except Exception:
+            import traceback
+            traceback.print_exc()
+
+
+def _syncField():
+    v = _GF['view']
+    if v is not None:
+        v.setText(S.query)
+
+
+# ---------------------------------------------------------------- Anzeige / Karussell
+def _searchLabel():
+    from gui.shared.formatters import text_styles
+    q = S.query.encode('utf-8')
+    if S.typing:
+        return text_styles.stats('Suche: ') + text_styles.highlightText(q + '|') + \
+            text_styles.standard('   (Enter fertig, Esc l\xc3\xb6schen)')
+    parts = []
+    if S.query:
+        parts.append(text_styles.stats('Suche: ') + text_styles.highlightText(q))
+    active = [label for _k, attr, label in _TOGGLES if getattr(S, attr)]
+    if active:
+        parts.append(text_styles.stats('Filter: ') + text_styles.highlightText(', '.join(active)))
+    return '   '.join(parts)
+
+
+def _refresh(rebuild=True, syncField=True):
+    if syncField:
+        _syncField()
+    p = S.panel
+    if not _panelAlive():
+        return
+    try:
+        if rebuild:
+            p._CustomizationBottomPanel__rebuildCarousel()
+        p._CustomizationBottomPanel__updateStyleLabel()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+
+def _install():
+    from gui.Scaleform.daapi.view.lobby.customization import customization_carousel as cc
+    from gui.Scaleform.daapi.view.lobby.customization import customization_bottom_panel as bp
+    from gui.shared.utils.requesters.ItemsRequester import REQ_CRITERIA
+
+    DP = cc.CustomizationCarouselDataProvider
+    Panel = bp.CustomizationBottomPanel
+
+    # 1) Filter: Namenssuche zusaetzlich zu den normalen Filtern
+    origCriteria = DP._CustomizationCarouselDataProvider__createFilterCriteria
+
+    def createFilterCriteria(self):
+        req = origCriteria(self)
+        if _fold(S.query).strip():
+            req |= REQ_CRITERIA.CUSTOM(_matches)
+        if S.favOnly:
+            req |= REQ_CRITERIA.CUSTOM(lambda item: item.intCD in _FAVS)
+        if S.ownedOnly or S.notOnVeh:
+            ctx = _c11nCtx()
+            vehCD = _vehCD()
+            if S.ownedOnly:
+                req |= REQ_CRITERIA.CUSTOM(lambda item: _isOwned(item, ctx, vehCD))
+            if S.notOnVeh:
+                applied = _appliedOnVehicle(ctx)
+                req |= REQ_CRITERIA.CUSTOM(lambda item: not _isOnVehicle(item, applied, vehCD))
+        return req
+    DP._CustomizationCarouselDataProvider__createFilterCriteria = createFilterCriteria
+
+    # 2) Zaehler "x / y" anzeigen, solange gesucht wird
+    origHasApplied = DP.hasAppliedFilter
+
+    def hasAppliedFilter(self):
+        if _isFiltering():
+            return True
+        return origHasApplied(self)
+    DP.hasAppliedFilter = hasAppliedFilter
+
+    # 3) Info-Label ueber dem Karussell zeigt den Suchtext
+    origSetLabel = Panel.as_setCarouselInfoLabelDataS
+
+    def as_setCarouselInfoLabelDataS(self, text, tooltip):
+        extra = _searchLabel()
+        if extra:
+            text = (text + '   ' + extra) if text else extra
+        return origSetLabel(self, text, tooltip)
+    Panel.as_setCarouselInfoLabelDataS = as_setCarouselInfoLabelDataS
+
+    # 4) "Filter zuruecksetzen" loescht auch die Suche
+    origReset = Panel.resetFilter
+
+    def resetFilter(self):
+        S.query = u''
+        S.typing = False
+        S.favOnly = S.ownedOnly = S.notOnVeh = False
+        origReset(self)
+        _refresh(rebuild=False)
+    Panel.resetFilter = resetFilter
+
+    # 5) Panel merken / vergessen
+    origPopulate = Panel._populate
+    origDispose = Panel._dispose
+
+    def _populate(self):
+        S.panel = self
+        S.typing = False
+        _nameCache.clear()
+        origPopulate(self)
+        BigWorld.callback(0.5, _showField)
+        if S.query or _anyToggle():
+            BigWorld.callback(0.1, lambda: _refresh())
+
+    def _dispose(self):
+        if S.panel is self:
+            S.panel = None
+            S.typing = False
+            S.query = u''
+            _hideField()
+        origDispose(self)
+    Panel._populate = _populate
+    Panel._dispose = _dispose
+
+    # 6) Filter-Fenster: Position ins Log (zum Ausrichten) und Feld nach vorne holen
+    try:
+        from gui.Scaleform.daapi.view.lobby.customization import filter_popover as fp
+        FP = fp.FilterPopover
+        origFPPopulate = FP._populate
+
+        def fpPopulate(self):
+            origFPPopulate(self)
+
+            def report():
+                try:
+                    w = self.getParentWindow()
+                    _log('Filterfenster', 'pos', w.position, 'global', w.globalPosition, 'size', w.size)
+                except Exception as e:
+                    _log('Filterfenster Position unbekannt', e)
+                wnd = _GF['window']
+                if wnd is not None:
+                    try:
+                        wnd.show(focus=False)
+                    except Exception:
+                        pass
+                    _placeWindow()
+            BigWorld.callback(0.3, report)
+        FP._populate = fpPopulate
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+    # 7) Rechtsklick-Menue: Favorit an/aus + "Angebracht auf: ..."
+    try:
+        _installContextMenu()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    try:
+        _installOtherVehDefault()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+    _loadCfg()
+    _loadFavs()
+    _log('geladen 1.5.0 (Suchfeld, Favoriten, Filter, Abnehmen von Stil und Einzelteilen)')
+
+
+_OPT_FAV = 'annoC11nFav'
+_OPT_WHERE = 'annoC11nWhere'
+_OPT_DEMOUNT = 'annoC11nDemount_'
+
+
+def _demountItem(itemCD, vehIntCD):
+    """Einzelteil (Lack, Tarnung, Emblem, Inschrift, Projektion, Nummer, Effekt ...) von einem anderen Panzer abnehmen."""
+    from helpers import dependency
+    from skeletons.gui.shared import IItemsCache
+    from items.components.c11n_constants import SeasonType
+    from items.customizations import parseOutfitDescr
+    from vehicle_outfit.outfit import Outfit
+    from gui.shared.gui_items.processors.common import OutfitApplier
+    itemsCache = dependency.instance(IItemsCache)
+    item = itemsCache.items.getItemByCD(itemCD)
+    veh = itemsCache.items.getItemByCD(vehIntCD)
+    name = _toUnicode(veh.shortUserName)
+    itemName = _toUnicode(item.userName)
+    if getattr(veh, 'isInBattle', False) or getattr(veh, 'isLocked', False):
+        _sysMsg(u'Anpassen-Suche: %s ist gerade im Gefecht oder gesperrt, nichts abgenommen.' % name, error=True)
+        return
+    vehDescrCD = veh.descriptor.makeCompactDescr()
+    data = []
+    total = 0
+    for season in (SeasonType.ALL,) + tuple(SeasonType.COMMON_SEASONS):
+        try:
+            raw = itemsCache.items.inventory.getOutfitData(vehIntCD, season)
+            if not raw:
+                continue
+            outfit = Outfit(component=parseOutfitDescr(raw), vehicleCD=vehDescrCD)
+            removed = 0
+            for intCD, _comp, regionIdx, _cont, slot in list(outfit.itemsFull()):
+                if intCD == itemCD:
+                    slot.remove(regionIdx)
+                    removed += 1
+            if removed:
+                outfit.invalidate()
+                data.append((outfit, season))
+                total += removed
+        except Exception:
+            import traceback
+            traceback.print_exc()
+    if not data:
+        _sysMsg(u'Anpassen-Suche: %s ist nicht auf %s.' % (itemName, name), error=True)
+        return
+    _log('Teil abnehmen', itemCD, 'von', vehIntCD, 'Stellen', total, 'Jahreszeiten', [x[1] for x in data])
+
+    def done(result):
+        ok = bool(getattr(result, 'success', False))
+        _log('Teil abnehmen Ergebnis', ok, getattr(result, 'userMsg', ''))
+        if ok:
+            _sysMsg(u'Anpassen-Suche: %s von %s abgenommen (%d Stelle%s), liegt jetzt im Depot.'
+                    % (itemName, name, total, u'' if total == 1 else u'n'))
+        else:
+            _sysMsg(u'Anpassen-Suche: %s konnte nicht von %s abgenommen werden.' % (itemName, name), error=True)
+        BigWorld.callback(1.0, lambda: _refresh())
+
+    OutfitApplier(veh, data).request()(done)
+
+
+def _demount(itemCD, vehIntCD):
+    from helpers import dependency
+    from skeletons.gui.shared import IItemsCache
+    item = dependency.instance(IItemsCache).items.getItemByCD(itemCD)
+    if _isStyle(item):
+        _demountStyle(itemCD, vehIntCD)
+    else:
+        _demountItem(itemCD, vehIntCD)
+
+
+def _installContextMenu():
+    from gui.Scaleform.daapi.view.lobby.customization import customization_cm_handlers as cm
+    H = cm.CustomizationItemCMHandler
+    origGenerate = H._generateOptions
+
+    def _generateOptions(self, ctx=None):
+        options = origGenerate(self, ctx)
+        try:
+            from helpers import dependency
+            from skeletons.gui.shared import IItemsCache
+            item = dependency.instance(IItemsCache).items.getItemByCD(self._intCD)
+            extra = [self._makeSeparator()] if options else []
+            label = 'Aus Favoriten entfernen' if self._intCD in _FAVS else 'Zu Favoriten hinzuf\xc3\xbcgen'
+            extra.append(self._makeItem(optId=_OPT_FAV, optLabel=label, optInitData={'enabled': True}))
+            names = _vehicleNames(item)
+            if names:
+                shown = u', '.join(names[:5])
+                if len(names) > 5:
+                    shown += u' +%d weitere' % (len(names) - 5)
+                where = u'Angebracht auf: ' + shown
+            else:
+                where = u'Auf keinem Panzer angebracht'
+            extra.append(self._makeItem(optId=_OPT_WHERE, optLabel=where.encode('utf-8'),
+                                        optInitData={'enabled': False}))
+            if _canDemount(item):
+                for cd, name in _otherVehicles(item)[:8]:
+                    extra.append(self._makeItem(optId=_OPT_DEMOUNT + str(cd),
+                                                optLabel=(u'Abnehmen von: ' + name).encode('utf-8'),
+                                                optInitData={'enabled': True}))
+            options = list(options) + extra
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        return options
+    H._generateOptions = _generateOptions
+
+    origSelect = getattr(H, 'onOptionSelect', None)
+
+    def onOptionSelect(self, optionId):
+        if optionId == _OPT_FAV:
+            try:
+                _toggleFav(int(self._intCD))
+            except Exception:
+                import traceback
+                traceback.print_exc()
+            return None
+        if optionId == _OPT_WHERE:
+            return None
+        if isinstance(optionId, basestring) and optionId.startswith(_OPT_DEMOUNT):
+            try:
+                _demount(int(self._intCD), int(optionId[len(_OPT_DEMOUNT):]))
+            except Exception:
+                import traceback
+                traceback.print_exc()
+                _sysMsg('Anpassen-Suche: Abnehmen fehlgeschlagen (siehe python.log).', error=True)
+            return None
+        if origSelect is not None:
+            return origSelect(self, optionId)
+        return None
+    H.onOptionSelect = onOptionSelect
+    _log('Rechtsklick-Menue erweitert', origSelect is not None)
+
+
+try:
+    _install()
+except Exception:
+    import traceback
+    traceback.print_exc()
+
+
+# ---------------------------------------------------------------- Anno Mod Menu (Einstellungen im Spiel)
+def _annoMenu(path):
+    """Laedt den gemeinsamen Menue-Kern (liegt in jeder Anno-Mod unter eigenem Namen). Neuester Kern gewinnt."""
+    try:
+        import sys, imp, ResMgr
+        sec = ResMgr.openSection(path)
+        if sec is None:
+            return sys.modules.get('anno_mod_menu')
+        new = imp.new_module('anno_mod_menu')
+        new.__file__ = path
+        exec compile(sec.asBinary, 'anno_mod_menu.py', 'exec') in new.__dict__
+        old = sys.modules.get('anno_mod_menu')
+        if old is not None and getattr(old, 'CORE_VERSION', 0) >= new.CORE_VERSION:
+            return old
+        if old is not None:
+            new.adopt(old)
+        sys.modules['anno_mod_menu'] = new
+        return new
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return None
+
+
+def _c11nValues():
+    return {'feld': bool(_CFG.get('enabled', True)), 'andere': bool(_CFG.get('andereFahrzeuge', True)),
+            'x': int(_CFG.get('x', 162)), 'unten': int(_CFG.get('fromBottom', 526))}
+
+
+def _c11nApply(v):
+    import json, os
+    path = os.path.join('mods', 'configs', 'c11n_search.json')
+    data = {}
+    try:
+        if os.path.isfile(path):
+            with open(path, 'rb') as f:
+                data = json.load(f)
+    except Exception:
+        data = {}
+    data['enabled'] = bool(v.get('feld', True))
+    data['andereFahrzeuge'] = bool(v.get('andere', True))
+    data['x'] = int(v.get('x', 162))
+    data['fromBottom'] = int(v.get('unten', 526))
+    folder = os.path.dirname(path)
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+    with open(path, 'wb') as f:
+        json.dump(data, f, indent=2, sort_keys=True)
+    for k in ('enabled', 'andereFahrzeuge', 'x', 'fromBottom'):
+        _CFG[k] = data[k]
+    _OPTS['andereFahrzeuge'] = data['andereFahrzeuge']
+    _log('Einstellungen aus dem Anno Mod Menu:', _CFG)
+
+
+_TT = '{HEADER}%s{/HEADER}{BODY}%s{/BODY}'
+try:
+    _m = _annoMenu('scripts/client/gui/mods/anno_menu_c11n.src')
+    if _m is not None:
+        _m.register('c11n', 'Anpassen-Suche', 20, [
+            ('checkbox', 'feld', 'Suchfeld im Anpassen-Menue zeigen', _TT % ('Suchfeld', 'Suchfeld und Schalter (Favoriten, Besitz, Nicht drauf) unten im Anpassen-Menue. Strg+F springt hinein.')),
+            ('checkbox', 'andere', 'Haken "An anderen Fahrzeugen" standardmaessig an', _TT % ('An anderen Fahrzeugen', 'Im Filter des Anpassen-Menues: Teile, die auf anderen Panzern angebracht sind, mit anzeigen.')),
+            ('spalte',),
+            ('stepper', 'x', 'Suchfeld: Abstand von links', 0, 2000, 2, _TT % ('Position', 'In Spiel-Pixeln. Gilt beim naechsten Oeffnen des Anpassen-Menues.')),
+            ('stepper', 'unten', 'Suchfeld: Abstand von unten', 100, 1400, 2, _TT % ('Position', 'In Spiel-Pixeln. Gilt beim naechsten Oeffnen des Anpassen-Menues.')),
+        ], _c11nValues, _c11nApply, icon='gui/maps/icons/anno/anno_menu_c11n.png')
+except Exception:
+    import traceback
+    traceback.print_exc()

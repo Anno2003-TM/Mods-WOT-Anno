@@ -1,0 +1,732 @@
+# -*- coding: utf-8 -*-
+# anno.minimap (Anno): Minimap im Gefecht groesser als die groesste Spielstufe.
+# Die Minimap-Tasten (+/-) und die gespeicherte Groesse kommen weiter vom Spiel;
+# die Mod zieht die aktuelle Stufe nur um einen festen Faktor groesser (unten rechts verankert).
+# Nur Groesse, keine Zusatzinfos. Einstellung: mods/configs/anno_minimap.json {"faktor": 1.5}
+# 1.1: Groesse mit der Maus einstellen: Strg halten (Mauszeiger), linke obere Ecke der Minimap greifen
+#      und ziehen. Der Faktor wird beim Loslassen gespeichert und gilt ab dann in jedem Gefecht.
+# 1.2: Anker ist jetzt die Ecke unten rechts der KARTE (vorher die Komponentengroesse initedWidth, die
+#      groesser ist -> Karte rutschte nach links oben). Greifbereich groesser (auch ein Stueck in der Karte),
+#      Mehr Log ([anno_minimap] im python.log/game.log).
+# 1.3: Grundposition wird aus Bildschirmaufloesung / Interface-Skalierung berechnet (wie das Spiel:
+#      App-Breite - initedWidth), nicht mehr aus x/y gelesen. Andere Mods (XVM, Centered Minimap) oder ein
+#      Neuladen von battle.swf koennen x/y vorher verschoben haben -> Karte war verrutscht.
+#      Skaliert ein anderer Mod (XVM-Zoom), wird nicht dazwischengefunkt.
+# 1.4: Mausposition aus GUI.mcursor() (clip -1..1 -> Seite), Flash-mouseX blieb im Gefecht stehen.
+# 1.5: Karten-Rechteck wird aus der Minimap selbst gelesen (mapHit/background), nicht aus der Spieltabelle.
+#      XVM zeigt die Karte in anderer Groesse/Stelle -> Ecke und Anker stimmen jetzt auch mit XVM.
+# 1.9.0: Reiter 'Minimap' im Anno Mod Menu: aktiv an/aus, Ziehen an/aus (anno_minimap.json
+#        {faktor, aktiv, ziehen}), wird bei jedem Gefechtsstart neu gelesen. Speichern behaelt die anderen Werte.
+# 1.8.1: Ping ohne Verzoegerung: meldet das Spiel Klicks nicht selbst, schickt die Mod ab dem
+#        ersten Mal jeden Ping sofort beim Loslassen.
+# 1.8.0: Pingen auf der vergroesserten Karte: kommt der Klick nicht vom Spiel (Flash) an,
+#        schickt die Mod ihn selbst mit der richtigen Kartenposition (Log 'Ping ...').
+# 1.7.0: Ziehen nur mit Strg+Alt, damit Strg+Klick (Pingen auf der Karte) frei bleibt.
+# 1.6.1: Minimap-Tasten (WoT-Belegung): wenn das Spiel die Stufe nicht aendert, aendern sie
+#        stattdessen unseren Faktor (je Druck x1.12 bzw. /1.12) und speichern ihn.
+# 1.6.0: Greifbereich = ganzes linkes oberes Viertel der Karte, Ziehen relativ zum Startpunkt
+#        (klappt auch, wenn die Kartenposition nicht genau stimmt), Log beim Speichern.
+# 1.5.1: Log, wenn die Minimap-Tasten aus den WoT-Einstellungen gedrueckt werden (Diagnose).
+#      Warnung im Log, wenn gravity Centered Minimap laeuft (ersetzt die normale Minimap, vertraegt sich nicht).
+import BigWorld
+import GUI
+import Keys
+import json
+import os
+import time
+import traceback
+
+VER = '1.9.0'
+CFG_PATH = os.path.join('mods', 'configs', 'anno_minimap.json')
+DEFAULT_FAKTOR = 1.5
+MIN_FAKTOR, MAX_FAKTOR = 0.5, 3.0
+TICK = 0.3
+TICK_MAUS = 0.03   # waehrend der Mauszeiger sichtbar ist
+GRIFF = 26         # Greifbereich an der Ecke (Spiel-Pixel) nach aussen
+GRIFF_INNEN = 22   # ... und in die Karte hinein
+
+# Minimap.as / MinimapSizeConst.MAP_SIZE (2.4.2.1): (x, y, w, h) der Karte im 628x628-Feld
+MAP_SIZE = ((418, 418, 210, 210), (368, 368, 260, 260), (318, 318, 310, 310),
+            (238, 238, 390, 390), (138, 138, 490, 490), (18, 18, 610, 610))
+FELD = 628
+RAND_OBEN = 6          # wie MINIMAP_MARGIN_HEIGHT im Spiel
+RAND_LINKS = 10
+
+_cnt = {'err': 0, 'log': 0}
+_klick = {'flash': 0.0, 'selbst': 0.0, 'direkt': False}   # Zeit des letzten Minimap-Klicks, den das Spiel selbst gemeldet hat
+PING_TASTEN = ((0, 'KEY_LEFTMOUSE'), (1, 'KEY_RIGHTMOUSE'), (2, 'KEY_MIDDLEMOUSE'))
+MM_PIXEL = 210.0   # minimap_utils.MINIMAP_SIZE: Koordinaten, die onMinimapClicked erwartet
+
+
+def _log(*a):
+    try:
+        print '[anno_minimap]', ' '.join([str(x) for x in a])
+    except Exception:
+        pass
+
+
+def _err(where):
+    _cnt['err'] += 1
+    if _cnt['err'] <= 20:
+        _log('FEHLER in', where)
+        traceback.print_exc()
+
+
+_OPT = {'aktiv': True, 'ziehen': True}
+
+
+def _readCfg():
+    try:
+        if os.path.isfile(CFG_PATH):
+            with open(CFG_PATH, 'rb') as fh:
+                data = json.loads(fh.read().decode('utf-8-sig'))
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        _err('Einstellung lesen')
+    return {}
+
+
+def _loadFaktor():
+    f = DEFAULT_FAKTOR
+    try:
+        if os.path.isfile(CFG_PATH):
+            data = _readCfg()
+            f = float(str(data.get('faktor', DEFAULT_FAKTOR)).replace(',', '.'))
+            _OPT['aktiv'] = bool(data.get('aktiv', True))
+            _OPT['ziehen'] = bool(data.get('ziehen', True))
+        else:
+            d = os.path.dirname(CFG_PATH)
+            if not os.path.isdir(d):
+                os.makedirs(d)
+            with open(CFG_PATH, 'wb') as fh:
+                fh.write(json.dumps({'faktor': DEFAULT_FAKTOR}, indent=2))
+    except Exception:
+        _err('Einstellung lesen')
+    return max(MIN_FAKTOR, min(MAX_FAKTOR, f))
+
+
+FAKTOR = _loadFaktor()
+
+
+def _saveFaktor(f):
+    try:
+        d = os.path.dirname(CFG_PATH)
+        if not os.path.isdir(d):
+            os.makedirs(d)
+        data = _readCfg()
+        data['faktor'] = round(f, 2)
+        with open(CFG_PATH, 'wb') as fh:
+            fh.write(json.dumps(data, indent=2, sort_keys=True))
+        _log('Faktor gespeichert:', round(f, 2))
+    except Exception:
+        _err('Einstellung speichern')
+
+
+def _appSize():
+    """Groesse der Spiel-Oberflaeche in Flash-Einheiten (Aufloesung / Interface-Skalierung) oder None."""
+    try:
+        w, h = GUI.screenResolution()[:2]
+        sc = 1.0
+        try:
+            from helpers import dependency
+            from skeletons.account_helpers.settings_core import ISettingsCore
+            sc = float(dependency.instance(ISettingsCore).interfaceScale.get()) or 1.0
+        except Exception:
+            pass
+        sc = round(sc, 1) or 1.0
+        if w <= 0 or h <= 0:
+            return None
+        return float(w) / sc, float(h) / sc
+    except Exception:
+        return None
+
+
+def _mapRect(fo, idx):
+    """Sichtbares Karten-Rechteck (x, y, w, h) in Minimap-Koordinaten: aus mapHit/background, sonst Tabelle."""
+    for name in ('mapHit', 'background'):
+        try:
+            o = getattr(fo, name)
+            if o is None:
+                continue
+            x, y = _num(o, 'x'), _num(o, 'y')
+            w, h = _num(o, 'width'), _num(o, 'height')
+            if None in (x, y, w, h) or w < 40 or h < 40 or x < -5 or y < -5 or x + w > 2000:
+                continue
+            return x, y, w, h, name
+        except Exception:
+            pass
+    rx, ry, rw, rh = MAP_SIZE[idx]
+    return rx, ry, rw, rh, 'Tabelle'
+
+
+def _cursorVisible():
+    try:
+        return bool(GUI.mcursor().visible)
+    except Exception:
+        return False
+
+
+def _altDown():
+    try:
+        return bool(BigWorld.isKeyDown(Keys.KEY_LALT) or BigWorld.isKeyDown(Keys.KEY_RALT))
+    except Exception:
+        return False
+
+
+def _mouseDown():
+    try:
+        return bool(BigWorld.isKeyDown(Keys.KEY_LEFTMOUSE))
+    except Exception:
+        return False
+
+
+def _num(obj, name, default=None):
+    try:
+        v = getattr(obj, name)
+        if v is None:
+            return default
+        return float(v)
+    except Exception:
+        return default
+
+
+class _Skal(object):
+    """Haelt eine Minimap im Gefecht auf FAKTOR. Bekommt die Grundposition immer vom Spiel."""
+
+    def __init__(self, comp):
+        self.comp = comp
+        self.cb = None
+        self.base = None       # (x, y) wie vom Spiel gesetzt, ungedreht
+        self.last = None       # (s, x, y, idx) was wir zuletzt gesetzt haben
+        self.offset = 0
+        self.alive = True
+        self.fremd = False
+        self.drag = False       # Ecke wird gerade gezogen
+        self.zieh = None       # Startpunkt beim Ziehen (Seite x/y, Faktor)
+        self.wasDown = False
+        self.lastMap = None
+        self.pingDown = {}      # Taste -> (Zeit, mx, my) beim Druecken auf der Karte
+        self.diag = 0
+        self.hover = False
+        self.limits = None      # (minF, maxF) aus letztem apply
+        self.wanted = None      # FAKTOR beim letzten apply
+        self.rect = None        # (x, y, w, h) der sichtbaren Karte, lokal
+
+    def start(self):
+        self._schedule()
+
+    def stop(self):
+        self.alive = False
+        if self.cb is not None:
+            try:
+                BigWorld.cancelCallback(self.cb)
+            except Exception:
+                pass
+            self.cb = None
+
+    def _schedule(self):
+        if self.alive:
+            t = TICK_MAUS if (self.drag or _cursorVisible()) else TICK
+            self.cb = BigWorld.callback(t, self._tick)
+
+    def _tick(self):
+        self.cb = None
+        try:
+            self.apply()
+        except Exception:
+            _err('apply')
+        try:
+            self.maus()
+        except Exception:
+            _err('maus')
+        self._schedule()
+
+    def _setCursor(self, art):
+        try:
+            self.comp.app.cursorMgr.setCursorForced(art)
+        except Exception:
+            pass
+
+    def maus(self):
+        """Linke obere Ecke ziehen (Strg+Alt gedrueckt, Mauszeiger sichtbar)."""
+        global FAKTOR
+        fo = getattr(self.comp, 'flashObject', None)
+        last = self.last
+        vis = _cursorVisible()
+        down = _mouseDown()
+        pressed = down and not self.wasDown
+        self.wasDown = down
+        if fo is None or last is None or self.base is None or not (vis or self.drag):
+            if self.hover:
+                self.hover = False
+                self._setCursor('arrow')
+            if self.drag:
+                self._ende()
+            return
+        f, nx, ny, idx = last
+        rx, ry, rw, rh = self.rect or MAP_SIZE[idx]
+        lx = ly = None
+        app = _appSize()
+        try:
+            cx, cy = GUI.mcursor().position[:2]
+            if app is not None:
+                lx = ((cx + 1.0) * 0.5 * app[0] - nx) / f
+                ly = ((1.0 - cy) * 0.5 * app[1] - ny) / f
+        except Exception:
+            pass
+        if lx is None or ly is None:
+            lx = _num(fo, 'mouseX')
+            ly = _num(fo, 'mouseY')
+        if lx is None or ly is None:
+            if self.diag < 3:
+                self.diag += 1
+                _log('DIAG: mouseX/mouseY nicht lesbar')
+            return
+        if not self.drag:
+            self._ping(lx, ly, rx, ry, rw, rh, idx)
+            gx = max(GRIFF_INNEN, rw * 0.4)
+            gy = max(GRIFF_INNEN, rh * 0.4)
+            imGriff = _OPT['ziehen'] and _altDown() and (rx - GRIFF <= lx <= rx + gx) and (ry - GRIFF <= ly <= ry + gy)
+            if pressed and self.diag < 15:
+                self.diag += 1
+                _log('DIAG: Klick (Alt=%s) bei Maus lokal %.0f/%.0f, Karten-Ecke %d/%d, im Griff=%s' % (_altDown(), lx, ly, rx, ry, imGriff))
+            if imGriff != self.hover:
+                self.hover = imGriff
+                self._setCursor('resize' if imGriff else 'arrow')
+            if imGriff and pressed:
+                self.drag = True
+                self.zieh = (nx + lx * f, ny + ly * f, FAKTOR)
+                _log('Ecke gegriffen bei lokal %.0f/%.0f, Faktor %.2f' % (lx, ly, FAKTOR))
+            return
+        if not down:
+            self._ende()
+            return
+        # Mauszeiger in Seiten-Koordinaten -> neuer Faktor (Ecke unten rechts der Karte bleibt stehen)
+        # relativ zum Startpunkt: nach links/oben = groesser, nach rechts/unten = kleiner
+        sx = nx + lx * f
+        sy = ny + ly * f
+        sx0, sy0, f0 = getattr(self, 'zieh', None) or (sx, sy, FAKTOR)
+        dx = sx0 - sx
+        dy = sy0 - sy
+        d = dx if abs(dx) >= abs(dy) else dy
+        neu = f0 + d / float(max(rw, rh))
+        lo, hi = self.limits or (MIN_FAKTOR, MAX_FAKTOR)
+        neu = max(lo, min(hi, neu))
+        if abs(neu - FAKTOR) > 0.004:
+            FAKTOR = neu
+            for sk in _active.values():
+                sk.apply()
+
+    def _ping(self, lx, ly, rx, ry, rw, rh, idx):
+        """Strg-Klick auf die Karte (ohne Alt): wenn das Spiel ihn nicht meldet, selbst schicken."""
+        if _altDown() or rw <= 0 or rh <= 0:
+            self.pingDown = {}
+            return
+        drin = rx <= lx <= rx + rw and ry <= ly <= ry + rh
+        mx = (lx - rx) / float(rw) * MM_PIXEL
+        my = (ly - ry) / float(rh) * MM_PIXEL
+        self.lastMap = (time.time(), mx, my, drin)
+        for btn, name in PING_TASTEN:
+            try:
+                d = bool(BigWorld.isKeyDown(getattr(Keys, name)))
+            except Exception:
+                continue
+            war = self.pingDown.get(btn)
+            if d and war is None:
+                self.pingDown[btn] = (time.time(), mx, my) if drin else False
+            elif not d and war is not None:
+                del self.pingDown[btn]
+                if war and drin and _klick['direkt']:
+                    self._sende(btn, mx, my, idx)
+                elif war and drin:
+                    t0 = war[0]
+                    BigWorld.callback(0.12, lambda b=btn, x=mx, y=my, i=idx, t=t0: self._pingNachher(b, x, y, i, t))
+
+    def _pingNachher(self, btn, mx, my, idx, t0):
+        try:
+            if _klick['flash'] >= t0:
+                return      # Spiel hat den Klick selbst gemeldet
+            if not self.alive:
+                return
+            if not _klick['direkt']:
+                _klick['direkt'] = True
+                _log('Spiel meldet Klicks nicht selbst -> Pings ab jetzt sofort')
+            self._sende(btn, mx, my, idx)
+        except Exception:
+            _err('Ping')
+
+    def _sende(self, btn, mx, my, idx):
+        try:
+            _klick['selbst'] = time.time()
+            if _cnt.get('ping', 0) < 20:
+                _cnt['ping'] = _cnt.get('ping', 0) + 1
+                _log('Ping selbst geschickt: Taste %d bei %.0f/%.0f (Stufe %d)' % (btn, mx, my, idx))
+            _origKlick(self.comp, mx, my, btn, idx)
+        except Exception:
+            _err('Ping senden')
+
+    def _ende(self):
+        war = self.drag
+        self.drag = False
+        self.hover = False
+        self.zieh = None
+        self._setCursor('arrow')
+        _saveFaktor(FAKTOR)
+        if war:
+            _log('Groesse gespeichert: Faktor %.2f' % FAKTOR)
+
+    def _panelLimits(self, fo, W, H):
+        # freie Hoehe: wie das Spiel (App-Hoehe minus Spielerliste oben)
+        availH = availW = None
+        try:
+            page = fo.parent
+            pp = getattr(page, 'playersPanel', None)
+            ph = _num(pp, 'panelHeight') if pp is not None else None
+            if ph is not None and ph > 0:
+                availH = H - ph - RAND_OBEN
+            cp = getattr(page, 'consumablesPanel', None)
+            cw = _num(cp, 'panelWidth') if cp is not None else None
+            if cw is not None and cw > 0:
+                availW = (W - cw) / 2.0 - RAND_LINKS
+        except Exception:
+            pass
+        if availH is None:
+            availH = H * 0.58
+        if availW is None:
+            availW = W * 0.40
+        return availH, availW
+
+    def apply(self):
+        fo = getattr(self.comp, 'flashObject', None)
+        if fo is None:
+            return
+        idx = _num(fo, 'currentSizeIndex', -1)
+        if idx is None or idx < 0 or idx >= len(MAP_SIZE):
+            return
+        idx = int(idx)
+        neuRect = _mapRect(fo, idx)
+        rectGleich = self.rect == tuple(neuRect[:4])
+        s = _num(fo, 'scaleX', 1.0)
+        x = _num(fo, 'x', 0.0)
+        y = _num(fo, 'y', 0.0)
+        last = self.last
+        app = _appSize()
+        if app is not None:
+            cw = _num(fo, 'currentWidth', FELD) or FELD
+            ch = _num(fo, 'currentHeight', FELD) or FELD
+            soll = (app[0] - cw, app[1] - ch)   # wie BaseBattlePage.updateMinimapPosition
+            if last is not None and abs(s - last[0]) < 1e-3 and abs(x - last[1]) < 0.5 and abs(y - last[2]) < 0.5:
+                if idx == last[3] and self.wanted == FAKTOR and rectGleich and self.base is not None \
+                        and abs(self.base[0] - soll[0]) < 1 and abs(self.base[1] - soll[1]) < 1:
+                    return      # alles wie von uns gesetzt
+            elif abs(s - 1.0) < 1e-3 or (last is not None and abs(s - last[0]) < 1e-3):
+                pass            # Spiel (oder Neuladen) hat x/y gesetzt -> wieder an die richtige Stelle
+            else:
+                # andere Skalierung (z.B. XVM-Zoom per Taste): nicht dazwischenfunken
+                if not self.fremd:
+                    _log('fremde Skalierung erkannt (%.2f), warte' % s)
+                    self.fremd = True
+                self.last = None
+                return
+            if self.fremd:
+                _log('fremde Skalierung vorbei')
+                self.fremd = False
+            self.base = soll
+        elif last is not None and abs(s - last[0]) < 1e-3:
+            if abs(x - last[1]) < 0.5 and abs(y - last[2]) < 0.5:
+                if idx == last[3] and self.wanted == FAKTOR and rectGleich:
+                    return      # alles wie von uns gesetzt
+            else:
+                self.base = (x, y)  # Spiel hat nur x/y neu gesetzt (Fenstergroesse), Skala blieb
+        elif abs(s - 1.0) < 1e-3:
+            nurSkala = last is not None and abs(x - last[1]) < 0.5 and abs(y - last[2]) < 0.5
+            if not (self.fremd or nurSkala) or self.base is None:
+                self.base = (x, y)  # Spiel hat neu positioniert (Fenstergroesse usw.)
+        else:
+            # jemand anders skaliert gerade (z.B. XVM-Zoom per Taste): nicht dazwischenfunken
+            if not self.fremd:
+                _log('fremde Skalierung erkannt (%.2f), warte' % s)
+                self.fremd = True
+            self.last = None
+            return
+        if self.fremd:
+            _log('fremde Skalierung vorbei')
+            self.fremd = False
+        if self.base is None:
+            return
+        bx, by = self.base
+        cw = _num(fo, 'currentWidth', FELD) or FELD
+        ch = _num(fo, 'currentHeight', FELD) or FELD
+        W, H = bx + cw, by + ch
+        rx, ry, rw, rh, quelle = neuRect
+        if self.rect != (rx, ry, rw, rh):
+            _log('Karte in der Minimap: x/y %.0f/%.0f Groesse %.0fx%.0f (aus %s, Stufe %d)' % (rx, ry, rw, rh, quelle, idx))
+            self.rect = (rx, ry, rw, rh)
+        availH, availW = self._panelLimits(fo, W, H)
+        hi = MAX_FAKTOR
+        if rh > 0:
+            hi = min(hi, availH / float(rh))
+        if rw > 0:
+            hi = min(hi, availW / float(rw))
+        lo = min(MIN_FAKTOR, hi)
+        self.limits = (lo, max(lo, hi))
+        f = max(lo, min(hi, FAKTOR))
+        # Kartenecke unten rechts (lokal ax/ay) bleibt, wo das Spiel sie hingesetzt hat
+        ax, ay = rx + rw, ry + rh
+        nx = bx + ax * (1.0 - f)
+        ny = by + ay * (1.0 - f)
+        fo.scaleX = f
+        fo.scaleY = f
+        fo.x = nx
+        fo.y = ny
+        if self.diag < 3 and not self.drag:
+            self.diag += 1
+            _log('DIAG: Stufe %d cw/ch %s/%s Basis %.0f/%.0f -> x/y %.0f/%.0f Skala %.3f, gelesen x/y %s/%s Skala %s/%s, Seite %s' % (
+                idx, cw, ch, bx, by, nx, ny, f, _num(fo, 'x'), _num(fo, 'y'), _num(fo, 'scaleX'), _num(fo, 'scaleY'),
+                type(getattr(fo, 'parent', None)).__name__))
+        self.last = (f, nx, ny, idx)
+        self.wanted = FAKTOR
+        if _cnt['log'] < 30 and not self.drag:
+            _cnt['log'] += 1
+            _log('Stufe %d: Faktor %.2f (gewuenscht %.2f), Bildschirm %dx%d' % (idx, f, FAKTOR, W, H))
+        # Chat-/Spielermeldungen ueber der Minimap mit nach oben schieben
+        off = int(round((f - 1.0) * rh))
+        if off != self.offset:
+            self.offset = off
+            try:
+                fo.messageCoordinateOffset = off
+                fo.updateSizeIndex(True)   # Spiel legt Meldungen neu (gleiche Stufe)
+            except Exception:
+                _err('Meldungen verschieben')
+
+
+_active = {}
+_origKlick = None
+
+
+TASTE_SCHRITT = 1.12
+
+
+def _flashIdx():
+    for sk in _active.values():
+        fo = getattr(sk.comp, 'flashObject', None)
+        if fo is not None:
+            return _num(fo, 'currentSizeIndex', None)
+    return None
+
+
+def _tasteNachher(step, vorher):
+    """Hat das Spiel die Stufe nicht geaendert (z.B. schon groesste Stufe oder blockiert),
+    aendert die Taste unseren Faktor."""
+    global FAKTOR
+    try:
+        jetzt = _flashIdx()
+        if jetzt is None or (vorher is not None and jetzt != vorher):
+            if _cnt.get('tlog', 0) < 20:
+                _cnt['tlog'] = _cnt.get('tlog', 0) + 1
+                _log('Taste: Spiel-Stufe %s -> %s' % (vorher, jetzt))
+            return
+        lo, hi = MIN_FAKTOR, MAX_FAKTOR
+        for sk in _active.values():
+            if sk.limits:
+                lo, hi = sk.limits
+        neu = FAKTOR * (TASTE_SCHRITT ** step)
+        neu = max(lo, min(hi, neu))
+        if abs(neu - FAKTOR) < 0.004:
+            if _cnt.get('tlog', 0) < 20:
+                _cnt['tlog'] = _cnt.get('tlog', 0) + 1
+                _log('Taste: schon an der Grenze (Faktor %.2f, erlaubt %.2f-%.2f)' % (FAKTOR, lo, hi))
+            return
+        FAKTOR = neu
+        for sk in _active.values():
+            sk.apply()
+        _saveFaktor(FAKTOR)
+        if _cnt.get('tlog', 0) < 20:
+            _cnt['tlog'] = _cnt.get('tlog', 0) + 1
+            _log('Taste: Spiel-Stufe blieb %s, Faktor jetzt %.2f' % (jetzt, FAKTOR))
+    except Exception:
+        _err('Taste nachher')
+
+
+
+def _install():
+    from gui.Scaleform.daapi.view.battle.shared.minimap import component as mm
+    try:
+        from gui.Scaleform.daapi.view.battle.classic.minimap import ClassicMinimapComponent
+    except Exception:
+        ClassicMinimapComponent = None
+    try:
+        from gui.Scaleform.daapi.view.battle.maps_training.minimap import MapsTrainingMinimapComponent
+    except Exception:
+        MapsTrainingMinimapComponent = None
+    C = mm.MinimapComponent
+    origPop = C._populate
+    origDisp = C._dispose
+    origSize = C.applyNewSize
+
+    def passt(self):
+        if ClassicMinimapComponent is None or not isinstance(self, ClassicMinimapComponent):
+            return False
+        if MapsTrainingMinimapComponent is not None and isinstance(self, MapsTrainingMinimapComponent):
+            return False
+        return True
+
+    def _populate(self, *a, **k):
+        origPop(self, *a, **k)
+        try:
+            global FAKTOR
+            FAKTOR = _loadFaktor()
+            if not _OPT['aktiv']:
+                _log('aus (Anno Mod Menu), Minimap bleibt normal')
+            elif passt(self):
+                sk = _Skal(self)
+                _active[id(self)] = sk
+                sk.start()
+                _log('aktiv in', type(self).__name__, 'Faktor', FAKTOR)
+                import sys
+                if any('centered_minimap' in k for k in sys.modules.keys()):
+                    _log('ACHTUNG: gravity Centered Minimap ist aktiv - die ersetzt die normale Minimap, dann wirkt diese Mod nicht richtig')
+        except Exception:
+            _err('_populate')
+
+    def _dispose(self, *a, **k):
+        try:
+            sk = _active.pop(id(self), None)
+            if sk is not None:
+                if sk.drag:
+                    _saveFaktor(FAKTOR)
+                sk.stop()
+        except Exception:
+            _err('_dispose')
+        return origDisp(self, *a, **k)
+
+    def applyNewSize(self, sizeIndex):
+        r = origSize(self, sizeIndex)
+        try:
+            sk = _active.get(id(self))
+            if sk is not None:
+                sk.apply()
+        except Exception:
+            _err('applyNewSize')
+        return r
+
+    # Diagnose: kommen die Minimap-Tasten (aus den WoT-Einstellungen) beim Spiel an?
+    try:
+        from gui.Scaleform.daapi.view.battle.classic import minimap as cm
+        P = cm.GlobalSettingsPlugin
+        origStep = P._GlobalSettingsPlugin__setSizeByStep
+
+        def setSizeByStep(self, step):
+            try:
+                if _cnt.get('taste', 0) < 40:
+                    _cnt['taste'] = _cnt.get('taste', 0) + 1
+                    _log('Minimap-Taste: Schritt %+d (Stufe vorher %s)' % (step, getattr(self, '_sizeIndex', '?')))
+            except Exception:
+                pass
+            vorher = _flashIdx()
+            r = origStep(self, step)
+            try:
+                BigWorld.callback(0.25, lambda: _tasteNachher(step, vorher))
+            except Exception:
+                _err('Taste')
+            return r
+        P._GlobalSettingsPlugin__setSizeByStep = setSizeByStep
+    except Exception:
+        _err('Tasten-Log')
+
+    global _origKlick
+    _origKlick = C.onMinimapClicked
+
+    def onMinimapClicked(self, x, y, buttonIdx, mapScaleIndex):
+        if _klick['direkt'] and time.time() - _klick['selbst'] < 0.4:
+            return None     # schon selbst geschickt, nicht doppelt pingen
+        try:
+            _klick['flash'] = time.time()
+            if _cnt.get('fklick', 0) < 10:
+                _cnt['fklick'] = _cnt.get('fklick', 0) + 1
+                _log('Spiel meldet Minimap-Klick: Taste %s bei %.0f/%.0f (Stufe %s)' % (buttonIdx, x, y, mapScaleIndex))
+        except Exception:
+            pass
+        try:
+            sk = _active.get(id(self))
+            lm = sk.lastMap if sk is not None else None
+            if lm is not None and lm[3] and time.time() - lm[0] < 0.5:
+                if abs(lm[1] - x) > 6 or abs(lm[2] - y) > 6:
+                    if _cnt.get('korr', 0) < 10:
+                        _cnt['korr'] = _cnt.get('korr', 0) + 1
+                        _log('Klick-Position korrigiert: %.0f/%.0f -> %.0f/%.0f' % (x, y, lm[1], lm[2]))
+                    x, y = lm[1], lm[2]
+        except Exception:
+            _err('Klick korrigieren')
+        return _origKlick(self, x, y, buttonIdx, mapScaleIndex)
+    C.onMinimapClicked = onMinimapClicked
+
+    C._populate = _populate
+    C._dispose = _dispose
+    C.applyNewSize = applyNewSize
+
+
+try:
+    _install()
+    _log(VER, 'geladen, Faktor', FAKTOR)
+except Exception:
+    _err('install')
+
+
+# ---------------------------------------------------------------- Anno Mod Menu (Einstellungen im Spiel)
+def _annoMenu(path):
+    """Laedt den gemeinsamen Menue-Kern (liegt in jeder Anno-Mod unter eigenem Namen). Neuester Kern gewinnt."""
+    try:
+        import sys, imp, ResMgr
+        sec = ResMgr.openSection(path)
+        if sec is None:
+            return sys.modules.get('anno_mod_menu')
+        new = imp.new_module('anno_mod_menu')
+        new.__file__ = path
+        exec compile(sec.asBinary, 'anno_mod_menu.py', 'exec') in new.__dict__
+        old = sys.modules.get('anno_mod_menu')
+        if old is not None and getattr(old, 'CORE_VERSION', 0) >= new.CORE_VERSION:
+            return old
+        if old is not None:
+            new.adopt(old)
+        sys.modules['anno_mod_menu'] = new
+        return new
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return None
+
+
+def _mmValues():
+    f = _loadFaktor()
+    return {'aktiv': _OPT['aktiv'], 'faktor': round(f, 2), 'ziehen': _OPT['ziehen']}
+
+
+def _mmApply(v):
+    global FAKTOR
+    d = os.path.dirname(CFG_PATH)
+    if not os.path.isdir(d):
+        os.makedirs(d)
+    data = _readCfg()
+    data['aktiv'] = bool(v.get('aktiv', True))
+    data['ziehen'] = bool(v.get('ziehen', True))
+    data['faktor'] = round(max(MIN_FAKTOR, min(MAX_FAKTOR, float(v.get('faktor', DEFAULT_FAKTOR)))), 2)
+    with open(CFG_PATH, 'wb') as fh:
+        fh.write(json.dumps(data, indent=2, sort_keys=True))
+    FAKTOR = _loadFaktor()
+    _log('Einstellungen aus dem Anno Mod Menu:', data)
+
+
+_TT = '{HEADER}%s{/HEADER}{BODY}%s{/BODY}'
+try:
+    _m = _annoMenu('scripts/client/gui/mods/anno_menu_minimap.src')
+    if _m is not None:
+        _m.register('minimap', 'Minimap', 40, [
+            ('checkbox', 'aktiv', 'Minimap groesser machen', _TT % ('Minimap', 'Zieht die Minimap im Gefecht um den Faktor groesser als die Spielstufe, unten rechts verankert. Die +/- Tasten des Spiels bleiben.')),
+            ('slider', 'faktor', 'Faktor', 0.5, 3.0, 0.05, '{{value}}x', _TT % ('Faktor', 'Wird durch den freien Platz am Bildschirm begrenzt.')),
+            ('spalte',),
+            ('checkbox', 'ziehen', 'Groesse im Gefecht mit Strg+Alt ziehen', _TT % ('Ziehen', 'Strg+Alt halten und die linke obere Ecke der Minimap ziehen. Wird gespeichert.')),
+        ], _mmValues, _mmApply, icon='gui/maps/icons/anno/anno_menu_minimap.png')
+except Exception:
+    _err('Anno Mod Menu')
