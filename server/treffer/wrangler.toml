@@ -1,0 +1,17 @@
+# Cloudflare Worker fuer die geteilten Hitzone-Trefferdaten.
+# Wird von .github/workflows/treffer-server.yml ausgerollt; database_id setzt der Workflow selbst.
+name = "anno-hitzone-treffer"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "anno-hitzone-treffer"
+database_id = "WIRD_VOM_WORKFLOW_GESETZT"
+
+# Gratis-Schutz gegen zu viele Anfragen von einer Adresse (zaehlt nicht gegen die D1-Grenzen)
+[[ratelimits]]
+name = "PRO_ADRESSE"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }

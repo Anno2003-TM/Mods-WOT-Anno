@@ -68,6 +68,8 @@ Die Zonen werden aus den Treffer-Heatmaps von [WOTInspector / Armor Inspector](h
 
 **Tarnungs-Entferner** (immer dabei): blendet beim Anvisieren die Tarnung bzw. den 3D-Stil des Gegners aus, damit die Zonen sichtbar sind. Eigene Panzer und Verbündete bleiben unverändert.
 
+**Trefferdaten teilen** (Standard: an, abschaltbar): Damit die Zonen genauer werden und auch Panzer ohne WOTInspector-Daten Zonen bekommen, merkt sich die Mod im Gefecht, wo **dein eigener** Panzer getroffen wurde und welches Modul oder welcher Besatzer dabei beschädigt wurde. Erst **nach dem Gefecht**, zurück in der Garage, wird das an den Anno-Server geschickt. Siehe [Trefferdaten teilen und Datenschutz](#trefferdaten-teilen-und-datenschutz).
+
 **Voraussetzung:** das ProTanki-Hitzone-Pack (`Hit_Zones_By_ProTanki.zip`). Das Programm lädt und installiert es selbst. Klappt der Download nicht, lade die Zip von [hjundaj.com](https://hjundaj.com/hit-zones-zoom-effect-protanki/) in deinen Downloads-Ordner (nicht entpacken) und starte das Programm nochmal. Das ProTanki-Pack ist **nicht** in dieser Zip enthalten.
 
 Alte Emets-Skins (Aslain bis WoT 2.4.2.0) verschiebt das Programm nach `<WoT>\hitzone_backup\`. Gelöscht wird nichts.
@@ -133,7 +135,19 @@ Alle Mods sind rein optisch bzw. Komfort-Mods. Sie zeigen nichts an, was das Spi
 - **hjundaj.com**: das ProTanki-Hitzone-Pack laden, falls es fehlt.
 - **wgmods.net**: CalculationElo laden, wenn der ELO-Rechner angehakt ist.
 
-Sonst wird nichts gesendet, und es gibt keine Statistiken oder Konten.
+Im Spiel schickt die Hitzone-Mod nach dem Gefecht anonyme Trefferdaten (abschaltbar, siehe [Trefferdaten teilen](#trefferdaten-teilen-und-datenschutz)). Sonst wird nichts gesendet, und es gibt keine Statistiken oder Konten.
+
+## Trefferdaten teilen und Datenschutz
+
+Die Hitzone-Mod (Tarnungs-Entferner, ab Version 1.5) kann anonym Trefferdaten teilen. Daraus berechnet der nächtliche Bau zusätzlich zu den WOTInspector-Heatmaps, wo Munition, Motor, Tank und Besatzung sitzen.
+
+- **Was:** pro Gefecht, in dem an deinem Panzer etwas beschädigt wurde: Panzertyp, Wannen- und Turmmodell, für jeden Treffer auf dich der Trefferpunkt am Modell, Schussrichtung, Ergebnis (Durchschlag, Abpraller …) und die Gefechts-Nummer des Schützen (nur zum Zuordnen, sie ist nach dem Gefecht wertlos), dazu welche Module/Besatzer wann beschädigt wurden, der Gefechtsmodus und die Mod-Version.
+- **Was nicht:** keine Spielernamen, keine Account-ID, keine Clan-Daten, nichts über Gegner, keine Karte, keine Position auf der Karte.
+- **Wann:** nur nach dem Gefecht, in der Garage. Im Gefecht wird nichts gesendet und nichts angezeigt.
+- **Kennung:** eine zufällige Nummer dieser Installation (`mods/configs/anno_hitzone.json`), nur gegen Missbrauch (höchstens 60 Gefechte pro Tag). Der Server speichert davon nur einen nicht umkehrbaren Hash. IP-Adressen werden nicht gespeichert.
+- **Wohin:** ein Cloudflare Worker mit D1-Datenbank (Quelltext in [`server/treffer/`](server/treffer/)). Der Bau auf GitHub holt die Daten nachts ab.
+- **Abschalten:** Mod Menu → Reiter **Hitzone** → „Trefferdaten teilen“ aus. Dann wird nichts mehr gesammelt, und noch nicht gesendete Dateien werden gelöscht.
+- **Replays:** Beim Anschauen eines Replays liest die Mod mit, speichert aber nur lokal unter `mods/configs/anno_hitzone/treffer/test/` (zum Prüfen) und schickt nichts.
 
 ## Probleme?
 
@@ -143,7 +157,7 @@ Sonst wird nichts gesendet, und es gibt keine Statistiken oder Konten.
 
 ## Credits und Erlaubnisse
 
-- **Moduldaten:** [WOTInspector / Armor Inspector](https://wotinspector.com). Vielen Dank an **reven86** für die Erlaubnis, die Heatmap-Daten zu nutzen.
+- **Moduldaten:** [WOTInspector / Armor Inspector](https://wotinspector.com). Vielen Dank an **reven86** für die Erlaubnis, die Heatmap-Daten zu nutzen. Dazu kommen die geteilten Trefferdaten der Hitzone-Nutzer.
 - **Hitzone-Pack und Skinner:** ProTanki ([hjundaj.com](https://hjundaj.com/hit-zones-zoom-effect-protanki/)). Nicht enthalten, wird vom Original geladen. Unsere Symbole sind selbst gezeichnet.
 - **CalculationElo:** _Under_Pressure_ ([wgmods.net/7415](https://wgmods.net/7415)). Nicht enthalten, wird vom Original geladen.
 - **GameFace-Bibliothek:** [OpenWG](https://github.com/OpenWG-Team) (`net.openwg.gameface`, kommt über Aslain).

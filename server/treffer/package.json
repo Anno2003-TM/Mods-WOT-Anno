@@ -1,0 +1,8 @@
+{
+  "name": "anno-hitzone-treffer",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "wrangler": "^4.40.0"
+  }
+}

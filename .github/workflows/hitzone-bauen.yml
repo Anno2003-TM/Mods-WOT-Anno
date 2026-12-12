@@ -68,6 +68,12 @@ jobs:
           key: bau-${{ github.run_id }}
           restore-keys: bau-
 
+      - name: Geteilte Trefferdaten der Hitzone-Nutzer holen
+        continue-on-error: true
+        env:
+          TREFFER_SCHLUESSEL: ${{ secrets.TREFFER_SCHLUESSEL }}
+        run: python3 -I bau/ci/treffer_holen.py bau/build/treffer
+
       - name: Skins bauen, Zip packen, Release
         env:
           HZ_GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -6,6 +6,7 @@
 #      beim Anvisieren um und hat die Tarnung danach wieder drauf gemacht).
 # 1.4: Reiter 'Hitzone' im Anno Mod Menu: Tarnung aus / 3D-Stile aus schaltbar (mods/configs/anno_hitzone.json)
 #      und die Einstellungen des ProTanki-Skinners (wann/bei wem die Hitzone-Skins kommen) auf Deutsch.
+# 1.5: Trefferdaten teilen (eigener Panzer: Trefferpunkt + beschaedigtes Modul), erst nach dem Gefecht hochgeladen.
 import BigWorld
 import json
 import os
@@ -15,7 +16,7 @@ from vehicle_systems import camouflages
 from vehicle_outfit.outfit import Outfit
 from Avatar import PlayerAvatar
 
-VER = '1.4.0'
+VER = '1.5.0'
 _saved = {}
 _leer = {}
 _mod = {}
@@ -223,6 +224,251 @@ except Exception:
     _err('Start')
 
 
+# ---------------------------------------------------------------- Trefferdaten teilen (ab 1.5)
+# Merkt sich im Gefecht, wo der EIGENE Panzer getroffen wurde und welches Modul / welcher Besatzer dabei
+# beschaedigt wurde. Nichts davon wird im Gefecht angezeigt oder verschickt (Fair Play): die Datei geht erst
+# nach dem Gefecht in der Garage an den Anno-Server. Keine Spielernamen, keine Account-ID, nichts ueber Gegner
+# ausser der Gefechts-internen Nummer des Schuetzen (nur zum Zuordnen Treffer <-> Modul, danach wertlos).
+# Abschaltbar im Anno Mod Menu (Reiter Hitzone) oder in mods/configs/anno_hitzone.json: "treffer_teilen": false
+TREFFER_URL = 'https://anno-hitzone-treffer.tobias-jordans2003.workers.dev/v1/treffer'
+TREFFER_DIR = os.path.join('mods', 'configs', 'anno_hitzone', 'treffer')
+TREFFER_MAX_DATEIEN = 200
+# Beim Anschauen eines Replays liest die Mod genauso mit, speichert aber nur nach treffer/test/ (wird nie
+# hochgeladen). Damit laesst sich pruefen, ob Trefferpunkte und Module stimmen, ohne ein Gefecht zu spielen.
+TREFFER_TEST_DIR = os.path.join(TREFFER_DIR, 'test')
+_TEIL = {'chassis': 0, 'hull': 1, 'turret': 2, 'gun': 3}
+_gef = {}
+_up = {'laeuft': False}
+
+
+def _teilen():
+    d = _readJson(CFG)
+    return bool(d.get('treffer_teilen', True))
+
+
+def _trefferId():
+    """Zufaellige Nummer dieser Installation (nur gegen Missbrauch, z.B. zu viele Uploads). Kein Bezug zum Account."""
+    d = _readJson(CFG)
+    i = d.get('treffer_id')
+    if not i or len(str(i)) != 32:
+        import uuid
+        i = uuid.uuid4().hex
+        d['treffer_id'] = i
+        try:
+            _writeJson(CFG, d)
+        except Exception:
+            _err('treffer_id')
+    return str(i)
+
+
+def _r(x, n=3):
+    return round(float(x), n)
+
+
+def _gefecht(veh):
+    """Daten des laufenden Gefechts; beim ersten Treffer angelegt."""
+    if _gef.get('vid') == veh.id:
+        return _gef
+    _gef.clear()
+    td = veh.typeDescriptor
+    p = BigWorld.player()
+    _gef.update({'vid': veh.id, 't0': BigWorld.time(), 'h': [], 'k': [],
+                 'veh': int(td.type.compactDescr), 'name': str(td.type.name),
+                 'wanne': str(td.hull.models.undamaged), 'turm': str(td.turret.models.undamaged),
+                 'bt': int(getattr(p.arena, 'bonusType', 0) or 0), 'abw': None})
+    _abgleich(veh)
+    return _gef
+
+
+def _abgleich(veh):
+    """Selbstkontrolle: liegen Kollisionsmodell (daraus kommen die Trefferpunkte) und Sichtmodell
+    (darauf liegen die Skins) uebereinander? Abweichung in Metern, steht im Log und in den Daten."""
+    try:
+        import Math
+        col = veh.appearance.collisions
+        cm = veh.appearance.compoundModel
+        out = {}
+        for name, idx in (('hull', 1), ('turret', 2)):
+            a = Math.Matrix(col.getPartTransform(idx))
+            b = Math.Matrix(cm.node(name))
+            d = (a.translation - b.translation).length
+            for ax in (0, 1, 2):
+                d = max(d, (a.applyToAxis(ax) - b.applyToAxis(ax)).length)
+            out[name] = _r(d, 4)
+        _gef['abw'] = out
+        _log('Abgleich Kollision/Sichtmodell:', 'Wanne %.4f m, Turm %.4f m' % (out['hull'], out['turret']))
+    except Exception:
+        _err('Abgleich')
+
+
+def _imReplay():
+    import BattleReplay
+    return bool(BattleReplay.g_replayCtrl.isPlaying)
+
+
+def _trefferAufnehmen(veh, attackerID, hitPoints):
+    import BattleReplay
+    if BattleReplay.g_replayCtrl.isTimeWarpInProgress:
+        return
+    if not _imReplay() and not _teilen():
+        return
+    from VehicleEffects import DamageFromShotDecoder
+    col = veh.appearance.collisions
+    if col is None:
+        return
+    g = _gefecht(veh)
+    if len(g['h']) >= 150:
+        return
+    t = _r(BigWorld.time() - g['t0'], 2)
+    for p in DamageFromShotDecoder.parseHitPoints(hitPoints, col):
+        teil = _TEIL.get(p.componentName)
+        if teil is None:
+            continue
+        pos = p.matrix.translation
+        rd = p.matrix.applyToAxis(2)
+        n = p.normal
+        g['h'].append([t, int(attackerID), teil, _r(pos.x), _r(pos.y), _r(pos.z),
+                       _r(n.x), _r(n.y), _r(n.z), _r(rd.x), _r(rd.y), _r(rd.z), int(p.hitEffectCode)])
+
+
+def _schaden(avatar, vehicleID, damageIndex, extraIndex, entityID):
+    if vehicleID != avatar.playerVehicleID or not extraIndex:
+        return
+    import BattleReplay, constants
+    if BattleReplay.g_replayCtrl.isTimeWarpInProgress:
+        return
+    if not _imReplay() and not _teilen():
+        return
+    code = constants.DAMAGE_INFO_CODES[damageIndex]
+    if not str(code).endswith('_AT_SHOT'):
+        return
+    veh = BigWorld.entity(vehicleID)
+    if veh is None:
+        return
+    g = _gefecht(veh)
+    if len(g['k']) >= 100:
+        return
+    name = str(veh.typeDescriptor.extras[extraIndex].name)
+    if name.endswith('Health'):
+        name = name[:-6]
+    g['k'].append([_r(BigWorld.time() - g['t0'], 2), int(entityID), name, str(code)])
+
+
+def _gefechtEnde():
+    """Nach dem Gefecht: Datei schreiben (nur wenn etwas beschaedigt wurde), Upload spaeter in der Garage."""
+    try:
+        test = _imReplay()
+        if not _gef.get('h') or not _gef.get('k') or not (test or _teilen()):
+            _log('Trefferdaten: nichts zu speichern (%d Treffer, %d Module)' % (len(_gef.get('h') or []), len(_gef.get('k') or [])))
+            return
+        hit = set((h[0], h[1]) for h in _gef['h'])
+        zu = sum(1 for k in _gef['k'] if any(abs(k[0] - h[0]) <= 1.0 and k[1] == h[1] for h in _gef['h']))
+        d = {'v': 1, 'mod': VER, 'id': _trefferId(), 'veh': _gef['veh'], 'name': _gef['name'],
+             'wanne': _gef['wanne'], 'turm': _gef['turm'], 'bt': _gef['bt'], 'abw': _gef['abw'],
+             'h': _gef['h'], 'k': _gef['k']}
+        if test:
+            d['replay'] = True
+        ziel = TREFFER_TEST_DIR if test else TREFFER_DIR
+        if not os.path.isdir(ziel):
+            os.makedirs(ziel)
+        import time
+        fn = os.path.join(ziel, '%d_%d.json' % (int(time.time()), _gef['veh']))
+        with open(fn, 'wb') as f:
+            f.write(json.dumps(d, separators=(',', ':')))
+        _log('Trefferdaten gespeichert%s: %d Treffer (%d Schuesse), %d Module, davon %d einem Treffer zugeordnet' % (' (Replay-Test, wird nicht hochgeladen)' if test else '', len(_gef['h']), len(hit), len(_gef['k']), zu))
+        alt = sorted(x for x in os.listdir(ziel) if x.endswith('.json'))
+        for x in alt[:-TREFFER_MAX_DATEIEN]:
+            os.remove(os.path.join(ziel, x))
+    except Exception:
+        _err('Gefecht-Ende')
+    finally:
+        _gef.clear()
+
+
+def _hochladen():
+    """In der Garage: gespeicherte Gefechte einzeln an den Server schicken."""
+    try:
+        if _up['laeuft'] or not os.path.isdir(TREFFER_DIR):
+            return
+        p = BigWorld.player()
+        if p is None or p.__class__.__name__ != 'PlayerAccount':
+            return
+        if not _teilen():
+            for x in os.listdir(TREFFER_DIR):
+                if x.endswith('.json'):
+                    os.remove(os.path.join(TREFFER_DIR, x))
+            return
+        url = str(_readJson(CFG).get('treffer_url') or TREFFER_URL)
+        fs = sorted(x for x in os.listdir(TREFFER_DIR) if x.endswith('.json'))
+        if not fs or not url:
+            return
+        fn = os.path.join(TREFFER_DIR, fs[0])
+        with open(fn, 'rb') as f:
+            body = f.read()
+        _up['laeuft'] = True
+        BigWorld.fetchURL(url=url, callback=lambda r: _hochgeladen(fn, r), headers={'Content-Type': 'application/json'},
+                          timeout=20.0, method='POST', postData=body)
+    except Exception:
+        _up['laeuft'] = False
+        _err('Hochladen')
+
+
+def _hochgeladen(fn, resp):
+    _up['laeuft'] = False
+    try:
+        code = int(getattr(resp, 'responseCode', 0) or 0)
+        if code in (200, 201, 204) or code in (400, 413, 422):
+            # angenommen, oder vom Server als ungueltig abgelehnt (dann nie wieder schicken)
+            if os.path.isfile(fn):
+                os.remove(fn)
+            if code >= 400:
+                _log('Trefferdaten abgelehnt (%d): %s' % (code, os.path.basename(fn)))
+            BigWorld.callback(4.0, _hochladen)
+        else:
+            # offline, Tageslimit (429) oder Server-Fehler: Datei bleibt, naechster Versuch nach dem naechsten Gefecht
+            _log('Trefferdaten: Server nicht erreichbar oder voll (%d), spaeter nochmal' % code)
+    except Exception:
+        _err('Hochgeladen')
+
+
+try:
+    import Vehicle as _VehMod
+    _oDFS = _VehMod.Vehicle.showDamageFromShot
+
+    def _dfs(self, attackerID, hitPoints, *a, **k):
+        r = _oDFS(self, attackerID, hitPoints, *a, **k)
+        try:
+            if self.isStarted and self.isPlayerVehicle:
+                _trefferAufnehmen(self, attackerID, hitPoints)
+        except Exception:
+            _err('Treffer')
+        return r
+
+    _VehMod.Vehicle.showDamageFromShot = _dfs
+    _oSVDI = PlayerAvatar.showVehicleDamageInfo
+
+    def _svdi(self, vehicleID, damageIndex, extraIndex, entityID, *a, **k):
+        r = _oSVDI(self, vehicleID, damageIndex, extraIndex, entityID, *a, **k)
+        try:
+            _schaden(self, vehicleID, damageIndex, extraIndex, entityID)
+        except Exception:
+            _err('Schaden')
+        return r
+
+    PlayerAvatar.showVehicleDamageInfo = _svdi
+    _oBNP = PlayerAvatar.onBecomeNonPlayer
+
+    def _bnp(self, *a, **k):
+        _gefechtEnde()
+        BigWorld.callback(20.0, _hochladen)
+        return _oBNP(self, *a, **k)
+
+    PlayerAvatar.onBecomeNonPlayer = _bnp
+    BigWorld.callback(60.0, _hochladen)
+    _log('Trefferdaten teilen:', 'an' if _teilen() else 'aus')
+except Exception:
+    _err('Trefferdaten Start')
+
 # ---------------------------------------------------------------- Anno Mod Menu (Einstellungen im Spiel)
 def _annoMenu(path):
     """Laedt den gemeinsamen Menue-Kern (liegt in jeder Anno-Mod unter eigenem Namen). Neuester Kern gewinnt."""
@@ -259,13 +505,15 @@ def _hzValues():
             'taste': list(sk.get('actionKeySet') or [-1]),
             'nurGegner': bool(sk.get('displayTarget', 1)),
             'arty': bool(sk.get('disableOnArty', False)),
-            'umriss': bool(sk.get('disableEnhancedContour', True))}
+            'umriss': bool(sk.get('disableEnhancedContour', True)),
+            'teilen': _teilen()}
 
 
 def _hzApply(v):
     d = _readJson(CFG)
     d['tarnung_aus'] = bool(v.get('tarnung', True))
     d['stile_aus'] = bool(v.get('stile', True))
+    d['treffer_teilen'] = bool(v.get('teilen', True))
     _writeJson(CFG, d)
     _opts()
     if not os.path.isfile(SKINNER_CFG):
@@ -304,8 +552,10 @@ try:
             ('label', '<b>Tarnung</b>'),
             ('checkbox', 'tarnung', 'Tarnung des anvisierten Gegners ausblenden', _TT % ('Tarnung ausblenden', 'Tarnung, Lack und Decals des Gegners verschwinden, solange du ihn anvisierst. So sind die Zonen gut zu sehen.')),
             ('checkbox', 'stile', '3D-Stile bei Gegnern entfernen', _TT % ('3D-Stile', '3D-Stile veraendern das Modell, dann passen die Zonen nicht. Nur bei Gegnern, deine Verbuendeten und du bleiben unveraendert.')),
+            ('label', '<b>Trefferdaten</b>'),
+            ('checkbox', 'teilen', 'Trefferdaten teilen (macht die Zonen genauer)', _TT % ('Trefferdaten teilen', 'Nach dem Gefecht wird anonym geschickt, wo DEIN Panzer getroffen wurde und welches Modul oder welcher Besatzer dabei beschaedigt wurde. Kein Name, keine Account-ID, nichts im Gefecht. Daraus werden die Hitzone-Zonen fuer alle genauer. Aus = nichts wird gesammelt, Wartendes wird geloescht.')),
         ], _hzValues, _hzApply,
-            info='<font size="11" color="#9A9A9A">Trefferzonen-Daten: WOTInspector (reven86). Skins: ProTanki-Skinner. Symbole und Erweiterung: Anno.</font>',
+            info='<font size="11" color="#9A9A9A">Trefferzonen-Daten: WOTInspector (reven86) und geteilte Trefferdaten der Hitzone-Nutzer. Skins: ProTanki-Skinner. Symbole und Erweiterung: Anno.</font>',
             icon='gui/maps/icons/anno/anno_menu_hitzone.png')
         # Der ProTanki-Skinner hat einen russischen Eintrag im Mod Menu: offizielle Uebersetzung (nur Anzeige)
         _m.translate('skinner', {

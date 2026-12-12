@@ -18,6 +18,11 @@ Enthalten
    wird ausgeblendet, damit die Zonen sichtbar sind).
    Alte Emets-Skins (Aslain bis WoT 2.4.2.0) raeumt der Installer weg
    (nach <WoT>\hitzone_backup\, nichts wird geloescht).
+   Trefferdaten teilen (Standard: an): nach dem Gefecht schickt die Mod
+   anonym, wo DEIN Panzer getroffen wurde und welches Modul/welcher
+   Besatzer dabei kaputt ging (kein Name, keine Account-ID, nichts im
+   Gefecht). Daraus werden die Zonen genauer. Abschalten: Mod Menu >
+   Reiter Hitzone > "Trefferdaten teilen". Details: README auf GitHub.
 
 2. Anpassen-Suche (optional, Standard: ja)
    Garage > Anpassen: oben am Filter-Fenster gibt es ein Feld "Suchen...".

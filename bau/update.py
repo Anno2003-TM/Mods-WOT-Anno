@@ -38,6 +38,7 @@ HEAT = os.path.join(WOT, 'hitzone_work', 'heatmaps')
 FRIENDS = '--freunde' in sys.argv            # nur Anno-Mods-Zip
 NO_FRIENDS = '--ohne-freunde' in sys.argv
 BUILD = os.path.join(HERE, 'build')
+TREFFER = os.environ.get('HZ_TREFFER') or os.path.join(BUILD, 'treffer', 'panzer')   # geteilte Trefferdaten pro Panzer
 CACHE_F = os.path.join(BUILD, 'cache.json')
 PRIOR_F = os.path.join(BUILD, 'nation_prior.npz')
 MASTER = os.path.join(HERE, 'zz_hitzone_test.wotmod')
@@ -520,6 +521,10 @@ def build_all(hz_core, tanks, man, MODS):
         hid = t['hid'] if t['hid'] in hh else tw.get(t['name'])
         hf = os.path.join(HEAT, '%d.heatmap' % hid) if hid is not None else None
         extra = dds_sig if t['name'] in RESKIN else ''
+        # geteilte Trefferdaten der Hitzone-Nutzer (bau/ci/treffer_holen.py), immer vom Panzer selbst
+        tf = os.path.join(TREFFER, '%d.json' % t['hid'])
+        tf = tf if os.path.exists(tf) else None
+        if tf: extra += md5_file(tf)
         k = tank_key(t, hf, by_tank, hh.get(hid, '-') if hid is not None else '-', code, extra)
         c = tc.get(t['name'])
         if seed and t['name'] not in RESKIN and hf and os.path.isdir(os.path.join(out_dir(t), 'normal', 'lod1')):
@@ -542,11 +547,11 @@ def build_all(hz_core, tanks, man, MODS):
                 r = 'FEHLER ' + repr(e)[:150]; traceback.print_exc()
             rep.append((t['name'], r)); tc[t['name']] = {'k': k, 'r': r}
             if r.startswith('ok'): seen.add(key); keep.add(key)
-        elif hf is None:
+        elif hf is None and tf is None:
             r = 'keine Heatmap'; rep.append((t['name'], r)); tc[t['name']] = {'k': k, 'r': r}
         else:
             seen.add(key)
-            jobs.append((t['name'], t['nat'], t['folder'], hf, base, BUILD))
+            jobs.append((t['name'], t['nat'], t['folder'], hf, base, BUILD, tf))
     log('Unveraendert (aus dem Cache):', cached, '| neu zu bauen:', len(jobs))
     byname = {t['name']: t for t in tanks}
     # Stufe IV-VII und VIII-XI getrennt bauen, jeweils mit dem Nations-Durchschnitt ihrer Stufen
@@ -1007,6 +1012,7 @@ def release_text(zout, nskins):
           'Voraussetzung fuer die Hitzones: das ProTanki-Hitzone-Pack (laedt das Programm selbst von hjundaj.com, nicht in dieser Zip).', '',
           '### Credits', '',
           '- Moduldaten: WOTInspector / Armor Inspector (https://wotinspector.com), mit Erlaubnis von reven86.',
+          '- Zusaetzlich geteilte Trefferdaten der Hitzone-Nutzer (anonym, im Mod Menu abschaltbar, siehe README "Trefferdaten teilen").',
           '- Hitzone-Pack: ProTanki (https://hjundaj.com/hit-zones-zoom-effect-protanki/), nicht enthalten.',
           '- CalculationElo: _Under_Pressure_ (https://wgmods.net/7415), nicht enthalten, kommt von wgmods.',
           '', 'Rein optische bzw. Komfort-Mods, nach der aktuellen Wargaming-Liste nicht verboten. Nutzung auf eigene Verantwortung.']
