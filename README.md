@@ -9,9 +9,9 @@ Eigene Mods für World of Tanks (EU-Client), gebündelt in einem Programm: **Ann
 | Mod | Version | Was sie macht | Standard |
 |---|---|---|---|
 | [Hitzone-Skins Erweiterung](#1-hitzone-skins-erweiterung) | wird laufend neu gebaut | Hitzone-Skins für alle Panzer der Stufen IV–XI, die im ProTanki-Pack fehlen | an |
-| [Anpassen-Suche](#2-anpassen-suche) | 1.4.0 | Suchfeld, Favoriten und Filter in der Garage unter „Anpassen“ | an |
-| [Replay-Aufräumer](#3-replay-aufräumer) | 1.1.3 | sortiert und benennt Replays automatisch | aus |
-| [Minimap größer](#4-minimap-größer) | 1.8.1 | Minimap größer als das Spiel erlaubt, per Ziehen | aus |
+| [Anpassen-Suche](#2-anpassen-suche) | 1.5.0 | Suchfeld, Favoriten und Filter in der Garage unter „Anpassen“ | an |
+| [Replay-Aufräumer](#3-replay-aufräumer) | 1.2.0 | sortiert und benennt Replays automatisch | aus |
+| [Minimap größer](#4-minimap-größer) | 1.9.0 | Minimap größer als das Spiel erlaubt, per Ziehen | aus |
 | [ELO-Rechner](#5-elo-rechner-calculationelo--zusatz) | 1.0.0 (Zusatz) | CalculationElo von wgmods + Zwischenspeicher | aus |
 
 Getestet mit **WoT 2.4.2.1 (EU)** zusammen mit dem **Aslain-Modpack**.
@@ -39,6 +39,19 @@ Das Programm findet den WoT-Ordner selbst, nimmt den Mod-Ordner, den WoT wirklic
 **Prüfen:** zeigt, ob alles da ist und ob es doppelte Pakete oder Dateien gibt. Ändert nichts.
 
 ---
+
+## Anno Mod Menu (Einstellungen im Spiel)
+
+Alle Anno-Mods lassen sich im Spiel einstellen: in der Garage unten auf den **Mod-Menu-Knopf** → **Einstellungen öffnen** → **Anno Mod Menu** (oder Strg+P und in der Liste „Anno Mod Menu“).
+
+- Es zeigt **nur die Anno-Mods, die installiert sind**, jede mit eigenem Reiter. Eine eigene Menü-Mod braucht es nicht: jede Anno-Mod bringt den kleinen Menü-Kern selbst mit (unter eigenem Dateinamen, damit sich die Pakete nicht stören). Der neueste Kern übernimmt.
+- **Hitzone:** wann die Hitzone-Skins kommen (beim Anvisieren oder per Taste), nur bei Gegnern, aus bei Arty, Umrandung; Tarnung des anvisierten Gegners ausblenden, 3D-Stile bei Gegnern entfernen.
+- **Anpassen-Suche:** Suchfeld an/aus, Position, Haken „An anderen Fahrzeugen“.
+- **Replay-Aufräumer:** automatisch an/aus, Behalten-ab-Faktoren, Mindeststufe, Tage, Ass/Orden/Erfolgsmarkierung, Modi aussortieren, Ordner und Umbenennen.
+- **Minimap:** an/aus, Faktor, Ziehen mit Strg+Alt an/aus.
+- Gespeichert wird in denselben Dateien, die die Mods und das Programm Anno Mods benutzen (`mods/configs/…`, `replay_aufraeumer/einstellungen.txt`).
+- Braucht das [Mod Menu von Aslain](https://github.com/Aslain/modmenu) (bei Aslain dabei) oder die alte modsSettingsApi. Ohne beides laufen die Mods einfach mit ihren Dateien weiter.
+- Quelltext: [`quellen/anno_mod_menu/`](quellen/anno_mod_menu/).
 
 ## 1. Hitzone-Skins Erweiterung
 

@@ -1,0 +1,316 @@
+# -*- coding: utf-8 -*-
+# Replay-Aufraeumer im Spiel (von Anno): prueft beim Spielstart den ganzen replays-Ordner (im Hintergrund)
+# und sortiert danach neue Replays nach dem Gefecht automatisch ein.
+# Regeln und Einstellungen wie das PC-Programm: <WoT>\replay_aufraeumer\einstellungen.txt
+# 1.2.0: Reiter 'Replay-Aufraeumer' im Anno Mod Menu (schreibt einstellungen.txt), AUTOMATISCH = nein schaltet das Einsortieren im Spiel ab.
+import os
+import BigWorld
+import ResMgr
+
+LOG_PREFIX = '[anno_replays]'
+CORE_PATH = 'scripts/client/gui/mods/anno_replays_core.src'
+INTERVAL = 60.0
+_S = {'ns': None, 'vehicles': None, 'busy': False, 'startDone': False}
+
+
+def _log(*args):
+    try:
+        print LOG_PREFIX, ' '.join([a.encode('utf-8') if isinstance(a, unicode) else str(a) for a in args])
+    except Exception:
+        pass
+
+
+def _core():
+    if _S['ns'] is None:
+        src = ResMgr.openSection(CORE_PATH).asBinary
+        wot = os.getcwdu()
+        ns = {'__name__': 'anno_replays_core',
+              '__file__': os.path.join(wot, u'replay_aufraeumer', u'replay_aufraeumer.py')}
+        exec compile(src, 'anno_replays_core.py', 'exec') in ns
+        _S['ns'] = ns
+        _log('Kern geladen, Replays:', ns['REPLAYS'])
+    return _S['ns']
+
+
+def _vehicles():
+    if _S['vehicles'] is None:
+        out = {}
+        try:
+            import nations
+            from items import vehicles as iv
+            for nid, nat in enumerate(nations.NAMES):
+                lst = iv.g_list.getList(nid) or {}
+                for it in lst.values():
+                    try:
+                        name = it.name.split(':', 1)[-1]
+                        label = ''
+                        i18n = getattr(it, 'i18n', None)
+                        if i18n is not None:
+                            label = i18n.shortString or i18n.userString
+                        if isinstance(label, str):
+                            label = label.decode('utf-8', 'replace')
+                        out['%s:%s' % (nat, name)] = (int(it.level), label or name)
+                    except Exception:
+                        pass
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        _S['vehicles'] = out
+        _log('Panzerdaten:', len(out))
+    return _S['vehicles']
+
+
+def _inLobby():
+    try:
+        from Account import PlayerAccount
+        return isinstance(BigWorld.player(), PlayerAccount)
+    except Exception:
+        return False
+
+
+def _progver():
+    try:
+        return str(BigWorld.wg_getProductVersion()).replace(', ', '.').strip()
+    except Exception:
+        return ''
+
+
+def _startCleanup():
+    """Nur auf Annos PC: mod_patch\\anno_aufraeumen.ps1 unsichtbar starten. Es wartet, bis WoT zu ist,
+    und benennt dann alte Mod-Dateinamen um (laufendes Spiel sperrt die Dateien)."""
+    try:
+        wot = os.getcwdu()
+        ps1 = os.path.join(wot, u'mod_patch', u'anno_aufraeumen.ps1')
+        lst = os.path.join(wot, u'mod_patch', u'umbenennen.txt')
+        if not os.path.isfile(ps1) or not os.path.isfile(lst):
+            return
+        todo = False
+        with open(lst, 'rb') as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#') and '->' in line:
+                    todo = True
+        import glob
+        if len(glob.glob(os.path.join(wot, u'mod_patch', u'anno.c11n_search_*.wotmod'))) > 1:
+            todo = True
+        if not todo:
+            return
+        args = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+                '-File', ps1.encode('mbcs'), '-WarteAufPid', str(os.getpid())]
+        try:
+            import subprocess
+            subprocess.Popen(args, close_fds=True, creationflags=0x08000000 | 0x00000200)
+        except Exception:
+            os.system('start "" /min ' + ' '.join(['"%s"' % a for a in args]))
+        _log('Aufraeumen nach Spielende vorgemerkt')
+    except Exception:
+        import traceback
+        traceback.print_exc()
+
+
+def _startCheck():
+    """Einmal pro Spielstart: ganzer Ordner, in einem Hintergrund-Thread (kein Ruckeln)."""
+    import threading
+    ns = _core()
+    veh = _vehicles()
+    exe = _progver()
+    try:
+        import io
+        with io.open(ns['PROGVER'], 'w', encoding='utf-8') as f:
+            f.write(u'%s;%s' % (ns['game_version'](), exe.decode('utf-8', 'replace')))
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    _log('Spielstart-Pruefung laeuft, Programmversion', exe)
+
+    def work():
+        try:
+            n = ns['full_sort'](veh, exe)
+            _log('Spielstart-Pruefung fertig, einsortiert:', n)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        finally:
+            _S['busy'] = False
+    _S['busy'] = True
+    t = threading.Thread(target=work, name='anno_replays')
+    t.daemon = True
+    t.start()
+
+
+def _raw():
+    """einstellungen.txt als {KEY: Text} (load_settings legt die Datei an und haengt Fehlendes an)."""
+    import io
+    ns = _core()
+    ns['load_settings']()
+    out = {}
+    with io.open(ns['SETTINGS'], encoding='utf-8', errors='replace') as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            k, v = line.split('=', 1)
+            out[str(k.strip().upper())] = v.strip()
+    return out
+
+
+def _automatisch():
+    try:
+        return _raw().get('AUTOMATISCH', u'ja').strip().lower() not in ('nein', 'no', '0', 'aus', 'false')
+    except Exception:
+        return True
+
+
+def _tick():
+    BigWorld.callback(INTERVAL, _tick)
+    if _S['busy'] or not _inLobby():
+        return
+    if not _automatisch():
+        return
+    if not _S['startDone']:
+        _S['startDone'] = True
+        _startCleanup()
+        try:
+            _startCheck()
+        except Exception:
+            _S['busy'] = False
+            import traceback
+            traceback.print_exc()
+        return
+    _S['busy'] = True
+    try:
+        n = _core()['auto_sort'](_vehicles())
+        if n:
+            _log('einsortiert:', n)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    finally:
+        _S['busy'] = False
+
+
+BigWorld.callback(30.0, _tick)
+_log('geladen 1.2.0')
+
+
+# ---------------------------------------------------------------- Anno Mod Menu (Einstellungen im Spiel)
+def _annoMenu(path):
+    """Laedt den gemeinsamen Menue-Kern (liegt in jeder Anno-Mod unter eigenem Namen). Neuester Kern gewinnt."""
+    try:
+        import sys, imp, ResMgr
+        sec = ResMgr.openSection(path)
+        if sec is None:
+            return sys.modules.get('anno_mod_menu')
+        new = imp.new_module('anno_mod_menu')
+        new.__file__ = path
+        exec compile(sec.asBinary, 'anno_mod_menu.py', 'exec') in new.__dict__
+        old = sys.modules.get('anno_mod_menu')
+        if old is not None and getattr(old, 'CORE_VERSION', 0) >= new.CORE_VERSION:
+            return old
+        if old is not None:
+            new.adopt(old)
+        sys.modules['anno_mod_menu'] = new
+        return new
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return None
+
+
+_JA = ('ja', 'yes', '1', 'an', 'true')
+_MODI = (('event', 'Event'), ('frontlinie', 'Frontlinie'), ('training', 'Training'))
+
+
+def _num(x, d):
+    try:
+        return float(str(x).replace(',', '.'))
+    except Exception:
+        return d
+
+
+def _repValues():
+    c = _raw()
+    modi = [m.strip().lower() for m in unicode(c.get('MODI_AUSSORTIEREN', '')).split(',') if m.strip()]
+    v = {'auto': unicode(c.get('AUTOMATISCH', 'ja')).strip().lower() in _JA,
+         'schaden': round(_num(c.get('FAKTOR_SCHADEN'), 1.25), 2),
+         'spotting': round(_num(c.get('FAKTOR_SPOTTING'), 1.25), 2),
+         'stufe': int(_num(c.get('MIN_STUFE'), 5)),
+         'tage': int(_num(c.get('TAGE_BEHALTEN'), 7)),
+         'version': unicode(c.get('NUR_AKTUELLE_VERSION', 'ja')).strip().lower() in _JA,
+         'ace': unicode(c.get('ACE_BEHALTEN', 'ja')).strip().lower() in _JA,
+         'orden': unicode(c.get('ORDEN_BEHALTEN', 'ja')).strip().lower() in _JA,
+         'abzeichen': unicode(c.get('ABZEICHEN_BEHALTEN', 'ja')).strip().lower() in _JA,
+         'panzerordner': unicode(c.get('PANZER_ORDNER', 'ja')).strip().lower() in _JA,
+         'umbenennen': unicode(c.get('UMBENENNEN', 'ja')).strip().lower() in _JA}
+    for var, name in _MODI:
+        v[var] = name.lower() in modi
+    return v
+
+
+def _setLines(path, values):
+    """KEY = Wert in einstellungen.txt setzen; Kommentare und andere Zeilen bleiben."""
+    import io, re
+    with io.open(path, encoding='utf-8', errors='replace') as f:
+        txt = f.read()
+    for k, val in values.items():
+        pat = re.compile(r'(?im)^(\s*' + k + r'\s*=).*$')
+        if pat.search(txt):
+            txt = pat.sub(lambda m: m.group(1) + u' ' + val, txt, count=1)
+        else:
+            txt = txt.rstrip(u'\n') + u'\n\n%s = %s\n' % (k, val)
+    with io.open(path, 'w', encoding='utf-8') as f:
+        f.write(txt)
+
+
+def _repApply(v):
+    ns = _core()
+    c = _raw()
+    jn = lambda b: u'ja' if b else u'nein'
+    modi = [m.strip() for m in unicode(c.get('MODI_AUSSORTIEREN', '')).split(',') if m.strip()]
+    for var, name in _MODI:
+        modi = [m for m in modi if m.lower() != name.lower()]
+        if v.get(var):
+            modi.append(name)
+    _setLines(ns['SETTINGS'], {
+        'AUTOMATISCH': jn(v.get('auto', True)),
+        'FAKTOR_SCHADEN': u'%.2f' % _num(v.get('schaden'), 1.25),
+        'FAKTOR_SPOTTING': u'%.2f' % _num(v.get('spotting'), 1.25),
+        'MIN_STUFE': u'%d' % int(_num(v.get('stufe'), 5)),
+        'TAGE_BEHALTEN': u'%d' % int(_num(v.get('tage'), 7)),
+        'NUR_AKTUELLE_VERSION': jn(v.get('version', True)),
+        'ACE_BEHALTEN': jn(v.get('ace', True)),
+        'ORDEN_BEHALTEN': jn(v.get('orden', True)),
+        'ABZEICHEN_BEHALTEN': jn(v.get('abzeichen', True)),
+        'PANZER_ORDNER': jn(v.get('panzerordner', True)),
+        'UMBENENNEN': jn(v.get('umbenennen', True)),
+        'MODI_AUSSORTIEREN': u', '.join(modi),
+    })
+    _log('Einstellungen aus dem Anno Mod Menu gespeichert')
+
+
+_TT = '{HEADER}%s{/HEADER}{BODY}%s{/BODY}'
+try:
+    _m = _annoMenu('scripts/client/gui/mods/anno_menu_replays.src')
+    if _m is not None:
+        _m.register('replays', 'Replay-Aufraeumer', 30, [
+            ('checkbox', 'auto', 'Neue Replays im Spiel automatisch einsortieren', _TT % ('Automatisch', 'In der Garage jede Minute neue Replays einsortieren, beim Spielstart den ganzen Ordner pruefen. Geloescht wird nie, Aussortiertes landet in replays\\aussortiert.')),
+            ('label', '<b>Random: behalten, wenn ...</b>'),
+            ('slider', 'schaden', 'Schaden mindestens x eigene HP', 0.5, 3.0, 0.05, '{{value}}x', _TT % ('Schaden', 'Eigener Schaden geteilt durch die HP deines Panzers.')),
+            ('slider', 'spotting', 'Aufklaerung + Ketten mindestens x eigene HP', 0.5, 3.0, 0.05, '{{value}}x', _TT % ('Aufklaerung', 'Schaden nach deiner Aufklaerung plus Schaden auf deine Ketten-Treffer.')),
+            ('stepper', 'stufe', 'Random unter Stufe immer aussortieren', 1, 11, 1, _TT % ('Stufe', 'Gefechte unter dieser Stufe werden aussortiert.')),
+            ('stepper', 'tage', 'Replays der letzten Tage immer behalten', 0, 60, 1, _TT % ('Tage', 'Neue Replays bleiben erst mal liegen.')),
+            ('checkbox', 'ace', 'Ass (Klasse M) immer behalten', _TT % ('Ass', 'Gefechte mit Meisterschaftsabzeichen Ass.')),
+            ('checkbox', 'orden', 'Besondere Orden immer behalten', _TT % ('Orden', 'Kolobanov, Radley-Walters, Pool und andere.')),
+            ('checkbox', 'abzeichen', 'Neue Erfolgsmarkierung immer behalten', _TT % ('Erfolgsmarkierung', 'Gefechte, in denen die 1., 2. oder 3. Markierung fiel.')),
+            ('spalte',),
+            ('label', '<b>Allgemein</b>'),
+            ('checkbox', 'version', 'Nur Replays der aktuellen Spielversion behalten', _TT % ('Spielversion', 'Alte Replays lassen sich nicht mehr abspielen und kommen nach replays\\alte_version.')),
+            ('checkbox', 'event', 'Event-Gefechte aussortieren', None),
+            ('checkbox', 'frontlinie', 'Frontlinie aussortieren', None),
+            ('checkbox', 'training', 'Trainingsgefechte aussortieren', None),
+            ('checkbox', 'panzerordner', 'Random: Unterordner pro Panzer', None),
+            ('checkbox', 'umbenennen', 'Replays lesbar umbenennen', _TT % ('Umbenennen', 'Datum, Modus, Panzer, Karte, Schaden im Dateinamen.')),
+        ], _repValues, _repApply, icon='gui/maps/icons/anno/anno_menu_replays.png')
+except Exception:
+    import traceback
+    traceback.print_exc()
