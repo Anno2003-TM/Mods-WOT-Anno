@@ -388,20 +388,94 @@ def ueber_ketten(m):
         return (np.abs(P[:, 0]) > bw + 0.05) & ((N[:, 1] > 0.6) | (np.abs(N[:, 2]) > 0.6))
     return ((11, 18, 19, 20, 21, 22), fn)
 
-def build_tank(nat, folder, hf, base, OUT):
-    hm = hmmod.load(hf); lod = os.path.join(base, 'normal', 'lod0')
+# ---------------------------------------------------------------- geteilte Trefferdaten der Hitzone-Nutzer
+# (bau/ci/treffer_holen.py): Punkte auf dem Kollisionsmodell, an denen ein Modul/Besatzer beschaedigt wurde.
+TREFFER_MIN = 8       # ohne WOTInspector-Daten: so viele Treffer braucht ein Modul, bevor es eine Zone bekommt
+TREFFER_HALB = 150    # mit WOTInspector-Daten: bei so vielen eigenen Treffern zaehlen beide Quellen gleich viel
+
+
+def treffer_laden(tf):
+    if not tf or not os.path.exists(tf): return {}
+    d = json.load(open(tf, encoding='utf-8'))
+    return {k.lower(): {int(t): np.array(v, np.float64).reshape(-1, 6) for t, v in tt.items()} for k, tt in d.get('teile', {}).items()}
+
+
+def treffer_teil(eig, kind, part):
+    if kind == 'hull': return eig.get('hull', {})
+    t = eig.get('turret:' + part.lower())
+    if t is None:
+        tt = [v for k, v in eig.items() if k.startswith('turret:')]
+        t = tt[0] if len(tt) == 1 else {}
+    return t
+
+
+def comp_aus_modell(m):
+    lo, hi = m['pos'].min(0), m['pos'].max(0)
+    return dict(id=0, c=(lo + hi) / 2, b=1.0 / np.maximum(hi - lo, 1e-3), tex={})
+
+
+def treffer_grid(pts, comp, R):
+    """Treffer -> Wuerfel-Karte (6 x R x R) wie die WOTInspector-Heatmaps."""
+    G = np.zeros((6, R, R))
+    if not len(pts): return G
+    P, N = pts[:, :3], pts[:, 3:6]
+    q = (P - comp['c']) * comp['b']
+    ok = np.all(np.abs(q) < 0.6, axis=1)
+    q, N = np.clip(q[ok], -0.5, 0.5), N[ok]
+    if not len(q): return G
+    if float(np.mean((q * N).sum(1))) < 0: N = -N        # Normale nach aussen
+    F = hmproj.faces_of(N)
+    for f in range(6):
+        sel = F == f
+        if sel.any():
+            uu, vv = hmproj.FACE_UV[f](q[sel])
+            x = np.clip((uu * R).astype(int), 0, R - 1); y = np.clip((vv * R).astype(int), 0, R - 1)
+            np.add.at(G[f], (y, x), 1.0)
+    return np.stack([ndi.gaussian_filter(G[f], max(0.6, R / 24.0)) for f in range(6)])
+
+
+def treffer_mischen(D, eig, comp):
+    """Eigene Trefferdaten zu den WOTInspector-Dichten dazu. Gibt (D, Anzahl benutzter Treffer) zurueck."""
+    if not eig: return D, 0
+    out = dict(D); n_ges = 0
+    R0 = max([v.shape[1] for v in D.values()] or [16])
+    for t, pts in eig.items():
+        n = len(pts)
+        R = D[t].shape[1] if t in D else R0
+        O = treffer_grid(pts, comp, R)
+        if O.sum() <= 0: continue
+        if t in D and D[t].sum() > 0:
+            w = n / float(n + TREFFER_HALB)
+            out[t] = D[t].sum() * ((1 - w) * D[t] / D[t].sum() + w * O / O.sum())
+        elif n >= TREFFER_MIN:
+            out[t] = O
+        else:
+            continue
+        n_ges += n
+    return out, n_ges
+
+
+def build_tank(nat, folder, hf, base, OUT, tf=None):
+    hm = hmmod.load(hf) if hf else {'hull': [], 'turret': [], 'gun': []}
+    eig = treffer_laden(tf); n_eig = 0
+    lod = os.path.join(base, 'normal', 'lod0')
     grids = {}; info = []; ORI.clear(); ISL.clear(); MPP.clear()
     parts = [('Hull', 'hull')] + [(os.path.splitext(f)[0], 'turret') for f in sorted(os.listdir(lod)) if f.startswith('Turret') and f.endswith('.primitives_processed')]
     for part, kind in parts:
         pp = os.path.join(lod, part + '.primitives_processed'); vp = os.path.join(lod, part + '.visual_processed')
-        if not (os.path.exists(pp) and os.path.exists(vp)) or not hm[kind]: continue
+        et = treffer_teil(eig, kind, part)
+        if not (os.path.exists(pp) and os.path.exists(vp)) or not (hm[kind] or et): continue
         m = mesh.load_multi(pp); g = group_textures(vp)
         orient(m, g)
-        if kind == 'hull': comp = hm['hull'][0]
+        if not hm[kind]: comp = comp_aus_modell(m)
+        elif kind == 'hull': comp = hm['hull'][0]
         else:
             fit, comp = best_turret(m, hm['turret'])
-            if fit < 0.6: info.append('%s:fit%.2f' % (part, fit)); continue
+            if fit < 0.6:
+                if not et: info.append('%s:fit%.2f' % (part, fit)); continue
+                comp = comp_aus_modell(m)
         D = hmproj.density(comp['tex'], comp['b'])
+        D, n = treffer_mischen(D, et, comp); n_eig += n
         # Fahrer und Funker sitzen immer in der Wanne, nie im Turm (Treffer am Turm, die sie erwischen, sind Durchschuesse)
         if kind == 'turret': D = {t: v for t, v in D.items() if t not in (11, 12, 19, 20)}
         S = combine(D, nat, kind)
@@ -427,4 +501,5 @@ def build_tank(nat, folder, hf, base, OUT):
         k = fn.lower()
         return draw(im, ii, o=ORI.get(k), isl=ISL.get(k), mpp=MPP.get(k)) if ii else im
     skinbuild.build_skin(base, OUT, nat, folder, tfn)
+    if n_eig: info.append('+%d geteilte Treffer' % n_eig)
     return 'ok ' + ' '.join(info)

@@ -1,0 +1,97 @@
+# Bringt den Cloudflare Worker fuer die geteilten Hitzone-Trefferdaten online (Gratis-Stufe).
+# Braucht im Repo die Secrets CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID und TREFFER_SCHLUESSEL
+# (Anleitung: server/treffer/LIESMICH.md). Legt die D1-Datenbank beim ersten Lauf selbst an.
+name: Treffer-Server ausrollen
+
+on:
+  push:
+    branches: [main]
+    paths: ['server/treffer/**', '.github/workflows/treffer-server.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: treffer-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ausrollen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server/treffer
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TREFFER_SCHLUESSEL: ${{ secrets.TREFFER_SCHLUESSEL }}
+      DB_NAME: anno-hitzone-treffer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Secrets vorhanden?
+        id: pruefen
+        run: |
+          fehlt=""
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || fehlt="$fehlt CLOUDFLARE_API_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || fehlt="$fehlt CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$TREFFER_SCHLUESSEL" ] || fehlt="$fehlt TREFFER_SCHLUESSEL"
+          if [ -n "$fehlt" ]; then
+            echo "### Treffer-Server: noch nicht eingerichtet" >> "$GITHUB_STEP_SUMMARY"
+            echo "Es fehlen die Secrets:$fehlt (Anleitung: server/treffer/LIESMICH.md)" >> "$GITHUB_STEP_SUMMARY"
+            echo "los=nein" >> "$GITHUB_OUTPUT"
+          else
+            echo "los=ja" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.pruefen.outputs.los == 'ja'
+        with:
+          node-version: 22
+
+      - name: Wrangler installieren
+        if: steps.pruefen.outputs.los == 'ja'
+        run: npm ci --no-audit --no-fund
+
+      - name: Datenbank suchen oder anlegen
+        if: steps.pruefen.outputs.los == 'ja'
+        run: |
+          id=$(npx wrangler d1 list --json | python3 -c "import json,sys,os; print(next((d['uuid'] for d in json.load(sys.stdin) if d['name']==os.environ['DB_NAME']), ''))")
+          if [ -z "$id" ]; then
+            npx wrangler d1 create "$DB_NAME"
+            id=$(npx wrangler d1 list --json | python3 -c "import json,sys,os; print(next((d['uuid'] for d in json.load(sys.stdin) if d['name']==os.environ['DB_NAME']), ''))")
+          fi
+          [ -n "$id" ] || { echo "Datenbank konnte nicht angelegt werden"; exit 1; }
+          sed -i "s/WIRD_VOM_WORKFLOW_GESETZT/$id/" wrangler.toml
+          npx wrangler d1 execute "$DB_NAME" --remote --file schema.sql
+
+      - name: Worker ausrollen
+        if: steps.pruefen.outputs.los == 'ja'
+        run: |
+          set +e
+          npx wrangler deploy > deploy.log 2>&1; rc=$?
+          set -e
+          cat deploy.log
+          if [ $rc -ne 0 ]; then
+            echo "Ausrollen mit Adress-Bremse fehlgeschlagen, versuche ohne (Rate Limiting evtl. nicht im Gratis-Tarif)"
+            sed -i '/# Gratis-Schutz/,$d' wrangler.toml
+            npx wrangler deploy 2>&1 | tee deploy.log
+          fi
+          printf '%s' "$TREFFER_SCHLUESSEL" | npx wrangler secret put TREFFER_SCHLUESSEL
+          url=$(grep -o 'https://[^ ]*workers\.dev' deploy.log | head -n1)
+          {
+            echo "### Treffer-Server ist online"
+            echo "Adresse: ${url:-(siehe Log)}"
+            echo ""
+            echo "Die Mod schickt an: ${url}/v1/treffer"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Selbsttest
+        if: steps.pruefen.outputs.los == 'ja'
+        run: |
+          url=$(grep -o 'https://[^ ]*workers\.dev' deploy.log | head -n1)
+          [ -n "$url" ] || exit 0
+          sleep 5
+          curl -fsS -H "Authorization: Bearer $TREFFER_SCHLUESSEL" "$url/v1/stand" | tee -a "$GITHUB_STEP_SUMMARY"
