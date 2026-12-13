@@ -17,6 +17,8 @@ Eigene Mods für World of Tanks (EU), gebündelt im **Anno Mod Manager** (`Anno 
 
 ## Hit Zones Extended
 
+![Hit Zones Extended am T803 (Stufe XI): Munition, Tank, Fahrer](bilder/hit_zones_t803.jpg)
+
 Ergänzt das [Hitzone-Pack von ProTanki](https://hjundaj.com/hit-zones-zoom-effect-protanki/) um alle Panzer der Stufen IV–XI, die dort fehlen, im selben weißen Stil. Den Skin sieht man nur, wenn man einen Gegner anvisiert.
 
 Markiert werden Munitionslager (Granaten), Kraftstofftank (Plakette mit Flamme), Motor (Zahnrad mit Flamme), Besatzung und Funkgerät. Die Zonen kommen aus den Treffer-Statistiken von [WOTInspector](https://wotinspector.com) und liegen auf dem echten 3D-Modell.
