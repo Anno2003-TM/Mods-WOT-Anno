@@ -47,6 +47,8 @@ Macht die Minimap größer, als das Spiel erlaubt. Gedacht für große Monitore.
 
 ## Clan ELO
 
+![Clan ELO im Festungsgefecht](bilder/clan_elo.png)
+
 Zeigt im Festungsgefecht (Vorstoß und Festungsschlacht) ein kleines Feld mit der ELO beider Clans, wie viel ELO dein Clan bei Sieg bekommt und bei Niederlage verliert, dazu Siegquote und Gefechte der letzten 28 Tage. Mit Strg verschiebbar. Gerechnet nach den [Elo-Regeln von Wargaming](https://worldoftanks.eu/de/content/strongholds_guide/elo_rating/).
 
 ## Replay Sorter
