@@ -25,7 +25,7 @@ Markiert werden Munitionslager (Granaten), Kraftstofftank (Plakette mit Flamme),
 
 **Tarnung aus:** Beim Anvisieren wird die Tarnung bzw. der 3D-Stil des Gegners ausgeblendet, damit die Zonen sichtbar sind.
 
-Braucht das ProTanki-Pack; der Mod Manager lädt es selbst.
+Braucht das ProTanki-Pack. Fehlt es, lädt die Mod es beim ersten Spielstart selbst vom Original (hjundaj.com), egal ob mit oder ohne Mod Manager installiert.
 
 ## Camo Organizer
 
@@ -82,13 +82,15 @@ Alle Anno-Mods lassen sich im Spiel einstellen: in der Garage **Mod Menu** öffn
 
 Nach einem WoT-Patch oder Aslain-Update: erst Aslain, dann nochmal Anno Mods → Installieren.
 
+**Ohne Programm:** Die Mods liegen auch einzeln im [Release](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest): die `.wotmod`-Dateien nach `mods/<WoT-Version>`, Hit Zones als `Hit_Zones_Extended.zip` einfach in den WoT-Ordner entpacken. Updates gibt es dann aber nur von Hand.
+
 ## Fair Play
 
 Reine Optik- und Komfort-Mods. Sie zeigen nichts, was das Spiel nicht selbst weiß, und stehen nicht auf der Liste verbotener Mods von Wargaming. Nutzung auf eigene Verantwortung.
 
 ## Datenschutz
 
-Hit Zones Extended schickt nach dem Gefecht anonym, wo **dein eigener** Panzer getroffen wurde und was dabei kaputtging, damit die Zonen genauer werden. Keine Namen, keine Account-ID, nichts über Gegner. Abschaltbar unter Anno Settings → Hit Zones → „Trefferdaten teilen“. Sonst sendet nichts etwas, außer der Update-Prüfung auf GitHub und (nur Clan ELO) der Abfrage der öffentlichen Festungsdaten bei Wargaming.
+Hit Zones Extended schickt nach dem Gefecht anonym, wo **dein eigener** Panzer getroffen wurde und was dabei kaputtging, damit die Zonen genauer werden. Keine Namen, keine Account-ID, nichts über Gegner. Abschaltbar unter Anno Settings → Hit Zones → „Trefferdaten teilen“. Sonst sendet nichts etwas, außer der Update-Prüfung auf GitHub, dem einmaligen Download des ProTanki-Packs von hjundaj.com (nur wenn es fehlt) und (nur Clan ELO) der Abfrage der öffentlichen Festungsdaten bei Wargaming.
 
 ## Credits
 
