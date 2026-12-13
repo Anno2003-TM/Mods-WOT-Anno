@@ -29,7 +29,7 @@ Braucht das ProTanki-Pack; der Mod Manager lädt es selbst.
 
 ## Camo Organizer
 
-![Camo Organizer im Anpassen-Menü](bilder/camo_organizer.jpg)
+![Camo Organizer: eigene Designs (links) und Holen von anderen Panzern (rechts)](bilder/camo_organizer.jpg)
 
 In der Garage unter **Anpassen** zeigt ein Panel alle Designs, die du besitzt, als Bildkarten.
 
