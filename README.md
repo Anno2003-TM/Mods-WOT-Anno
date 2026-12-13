@@ -1,104 +1,102 @@
-# Anno Mods für World of Tanks
+# Anno Mods for World of Tanks
 
-Eigene Mods für World of Tanks (EU), gebündelt im **Anno Mod Manager** (`Anno Mods.exe`): anhaken, installieren, fertig. Das Programm hält die Mods aktuell und nimmt Abgewähltes wieder raus.
+Mods for World of Tanks (EU), bundled in the **Anno Mod Manager** (`Anno Mods.exe`): tick what you want, install, done. The program keeps the mods up to date and removes anything you untick.
 
-**Download:** [neuestes Release → `Anno_Mods_WoT.zip`](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest) · getestet mit WoT 2.4.2.1 und dem Aslain-Modpack
+**Download:** [latest release → `Anno_Mods_WoT.zip`](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest) · tested with WoT 2.4.2.1 and the Aslain modpack
 
-| Mod | Was sie macht |
+| Mod | What it does |
 |---|---|
-| [Hit Zones Extended](#hit-zones-extended) | Hitzone-Skins für über 500 Panzer (Stufe IV–XI), die im ProTanki-Pack fehlen, plus Tarnung aus beim Anvisieren |
-| [Camo Organizer](#camo-organizer) | Panel im Anpassen-Menü: Suche, Favoriten, Ausblenden, Teile von anderen Panzern holen |
-| [Minimap XL](#minimap-xl) | Minimap größer als das Spiel erlaubt, per Ziehen |
-| [Clan ELO](#clan-elo) | ELO beider Clans und ELO-Gewinn/-Verlust im Festungsgefecht |
-| [Replay Sorter](#replay-sorter) | sortiert und benennt Replays automatisch |
-| [Anno Settings](#anno-settings) | alle Anno-Mods im Spiel einstellen (Mod Menu) |
+| [Hit Zones Extended](#hit-zones-extended) | Hit zone skins for 500+ tanks (tier IV–XI) missing from the ProTanki pack, plus camo off when aiming |
+| [Camo Organizer](#camo-organizer) | Panel in the customization screen: search, favorites, hide, take items from your other tanks |
+| [Minimap XL](#minimap-xl) | Minimap bigger than the game allows, resized by dragging |
+| [Clan ELO](#clan-elo) | ELO of both clans and ELO gain/loss in stronghold battles |
+| [Replay Sorter](#replay-sorter) | Sorts and renames your replays automatically |
+| [Anno Settings](#anno-settings) | Configure all Anno mods in game (Mod Menu) |
+
+All in-game texts are available in 16 languages and follow your game language.
 
 ---
 
 ## Hit Zones Extended
 
-![Hit Zones Extended am T803 (Stufe XI): Munition, Tank, Fahrer](bilder/hit_zones_t803.jpg)
+![Hit Zones Extended on the T803 (tier XI): ammo rack, fuel tank, driver](bilder/hit_zones_t803.jpg)
 
-Ergänzt das [Hitzone-Pack von ProTanki](https://hjundaj.com/hit-zones-zoom-effect-protanki/) um alle Panzer der Stufen IV–XI, die dort fehlen, im selben weißen Stil. Den Skin sieht man nur, wenn man einen Gegner anvisiert.
+Extends the [ProTanki hit zone pack](https://hjundaj.com/hit-zones-zoom-effect-protanki/) with every tier IV–XI tank it is missing, in the same white style. You only see the skin on the enemy you are aiming at.
 
-Markiert werden Munitionslager (Granaten), Kraftstofftank (Plakette mit Flamme), Motor (Zahnrad mit Flamme), Besatzung und Funkgerät. Die Zonen kommen aus den Treffer-Statistiken von [WOTInspector](https://wotinspector.com) und liegen auf dem echten 3D-Modell.
+Marked: ammo rack (shells), fuel tank (badge with flame), engine (gear with flame), crew and radio. The zones are calculated from the hit statistics of [WOTInspector](https://wotinspector.com) and placed on the real 3D model.
 
-**Tarnung aus:** Beim Anvisieren wird die Tarnung bzw. der 3D-Stil des Gegners ausgeblendet, damit die Zonen sichtbar sind.
+**Camo off:** while aiming, the enemy's camouflage or 3D style is hidden so the zones are visible.
 
-Braucht das ProTanki-Pack. Fehlt es, lädt die Mod es beim ersten Spielstart selbst vom Original (hjundaj.com), egal ob mit oder ohne Mod Manager installiert.
+Requires the ProTanki pack. If it is missing, the mod downloads it from the original source (hjundaj.com) on the first game start, with or without the Mod Manager.
 
 ## Camo Organizer
 
-![Camo Organizer: eigene Designs (links) und Holen von anderen Panzern (rechts)](bilder/camo_organizer.jpg)
+![Camo Organizer: your designs (left) and taking items from other tanks (right)](bilder/camo_organizer.jpg)
 
-In der Garage unter **Anpassen** zeigt ein Panel alle Designs, die du besitzt, als Bildkarten.
+In the garage under **Customization**, a panel shows every design you own as picture cards.
 
-- **Suche** und Kategorien (3D-Stile, 2D-Stile, Tarnungen, Lacke, Decals …)
-- **Favoriten** per Stern
-- **Ausblenden**, was du nie brauchst
-- **Von anderen Panzern holen:** nimmt ein Teil dort ab und bringt es hier an, ohne den Panzer zu wechseln
-- Filter „Besitz“ und „Nicht auf diesem Panzer“
+- **Search** and categories (3D styles, 2D styles, camouflages, paints, decals …)
+- **Favorites** with a star
+- **Hide** what you never use
+- **Take from other tanks:** removes an item from another tank and applies it here, without switching tanks
+- Filters "Owned" and "Not on this tank"
 
-Braucht `net.openwg.gameface` (im Aslain-Modpack dabei).
+Requires `net.openwg.gameface` (included in the Aslain modpack).
 
 ## Minimap XL
 
-Macht die Minimap größer, als das Spiel erlaubt. Gedacht für große Monitore. Im Gefecht **Strg+Alt** halten und die Minimap an der linken oberen Ecke größer ziehen, die Größe wird gemerkt. Nur die Größe ändert sich, keine Zusatzinfos.
+Makes the minimap bigger than the game allows. Made for large monitors. In battle, hold **Ctrl+Alt** and drag the top-left corner of the minimap; the size is saved. Only the size changes, no extra information.
 
 ## Clan ELO
 
-![Clan ELO im Festungsgefecht](bilder/clan_elo.png)
+![Clan ELO in a stronghold battle](bilder/clan_elo.png)
 
-Zeigt im Festungsgefecht (Vorstoß und Festungsschlacht) ein kleines Feld mit der ELO beider Clans, wie viel ELO dein Clan bei Sieg bekommt und bei Niederlage verliert, dazu Siegquote und Gefechte der letzten 28 Tage. Mit Strg verschiebbar. Gerechnet nach den [Elo-Regeln von Wargaming](https://worldoftanks.eu/de/content/strongholds_guide/elo_rating/).
+In stronghold battles a small panel shows the ELO of both clans, how much ELO your clan gains on a win and loses on a defeat, plus win rate and battles of the last 28 days. Move it while holding Ctrl. Calculated with [Wargaming's Elo rules](https://worldoftanks.eu/en/content/strongholds_guide/elo_rating/).
 
 ## Replay Sorter
 
-Räumt den Ordner `replays` automatisch auf, bei jedem Spielstart und nach jedem Gefecht:
+Tidies up your `replays` folder automatically, on every game start and after every battle:
 
-```
-replays\
-  Random\Leopard 1\2026-11-30_2215_Random_Leopard 1_Prokhorovka_3120dmg_1800spot_Sieg.wotreplay
-  Vorstoß\Stufe X\…
-  3 Erfolgsmarkierungen\…
-  aussortiert\        ← schwache Gefechte, Stufe I–IV, Event-Modi
-  alte_version\       ← Replays alter Spielversionen
-```
+- folders by game mode (and by tank for random battles),
+- readable file names: date, mode, tank, map, damage, spotting, result,
+- good battles stay (high damage or spotting, Ace, medals, marks of excellence, the last 7 days),
+- weak battles, tier I–IV and event modes go to a separate folder, replays of old game versions too.
 
-Gute Gefechte (viel Schaden oder Aufklärung, Ace, Orden, Erfolgsmarkierung, die letzten 7 Tage) bleiben. **Gelöscht wird nie etwas.**
+**Nothing is ever deleted.**
 
 ## Anno Settings
 
-![Anno Settings im Mod Menu](bilder/anno_settings.jpg)
+![Anno Settings in the Mod Menu](bilder/anno_settings.jpg)
 
-Alle Anno-Mods lassen sich im Spiel einstellen: in der Garage **Mod Menu** öffnen (Strg+P) und links **„Anno Settings“** wählen. Jede installierte Anno-Mod hat dort einen eigenen Reiter. Braucht das Mod Menu (bei Aslain dabei).
+All Anno mods can be configured in game: open the **Mod Menu** in the garage and pick **"Anno Settings"** on the left. Every installed Anno mod has its own tab. Requires the Mod Menu (included in Aslain).
 
 ---
 
 ## Installation
 
-1. [`Anno_Mods_WoT.zip`](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest) laden und komplett entpacken.
-2. WoT schließen, `Anno Mods.exe` starten (Windows-Warnung: „Weitere Informationen“ → „Trotzdem ausführen“).
-3. Mods anhaken → **Installieren / Aktualisieren**.
+1. Download [`Anno_Mods_WoT.zip`](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest) and extract it completely.
+2. Close WoT and start `Anno Mods.exe` (Windows warning: "More info" → "Run anyway").
+3. Tick the mods → **Installieren / Aktualisieren** (install / update). The program window is in German for now.
 
-Nach einem WoT-Patch oder Aslain-Update: erst Aslain, dann nochmal Anno Mods → Installieren.
+After a WoT patch or an Aslain update: install Aslain first, then run Anno Mods → Installieren again.
 
-**Ohne Programm:** Die Mods liegen auch einzeln im [Release](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest): die `.wotmod`-Dateien nach `mods/<WoT-Version>`, Hit Zones als `Hit_Zones_Extended.zip` einfach in den WoT-Ordner entpacken. Updates gibt es dann aber nur von Hand.
+**Without the program:** every [release](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest) also has the mods as single files: put the `.wotmod` files into `mods/<WoT version>`, and extract `Hit_Zones_Extended.zip` into your WoT folder. Updates are manual then.
 
-## Fair Play
+## Fair play
 
-Reine Optik- und Komfort-Mods. Sie zeigen nichts, was das Spiel nicht selbst weiß, und stehen nicht auf der Liste verbotener Mods von Wargaming. Nutzung auf eigene Verantwortung.
+Visual and convenience mods only. They show nothing the game does not already know, and they are not on Wargaming's list of prohibited mods. Use at your own risk.
 
-## Datenschutz
+## Privacy
 
-Hit Zones Extended schickt nach dem Gefecht anonym, wo **dein eigener** Panzer getroffen wurde und was dabei kaputtging, damit die Zonen genauer werden. Keine Namen, keine Account-ID, nichts über Gegner. Abschaltbar unter Anno Settings → Hit Zones → „Trefferdaten teilen“. Sonst sendet nichts etwas, außer der Update-Prüfung auf GitHub, dem einmaligen Download des ProTanki-Packs von hjundaj.com (nur wenn es fehlt) und (nur Clan ELO) der Abfrage der öffentlichen Festungsdaten bei Wargaming.
+After a battle, Hit Zones Extended anonymously sends where **your own** tank was hit and what was damaged, to make the zones more accurate. No names, no account ID, nothing about enemies. You can turn it off in Anno Settings → Hit Zones. Apart from that, nothing is sent except the update check on GitHub, the one-time download of the ProTanki pack from hjundaj.com (only if missing) and, for Clan ELO only, the query of Wargaming's public stronghold data.
 
 ## Credits
 
-- **Moduldaten:** [WOTInspector / Armor Inspector](https://wotinspector.com). Vielen Dank an **reven86** für die Erlaubnis, die Heatmap-Daten zu nutzen.
-- **Hitzone-Pack und Skinner:** ProTanki ([hjundaj.com](https://hjundaj.com/hit-zones-zoom-effect-protanki/)), nicht enthalten, wird vom Original geladen. Unsere Symbole sind selbst gezeichnet.
-- **GameFace-Bibliothek:** [OpenWG](https://github.com/OpenWG-Team).
-- World of Tanks ist eine Marke von Wargaming. Dieses Projekt ist nicht mit Wargaming verbunden.
+- **Module data:** [WOTInspector / Armor Inspector](https://wotinspector.com). Many thanks to **reven86** for permission to use the heatmap data.
+- **Hit zone pack and skinner:** ProTanki ([hjundaj.com](https://hjundaj.com/hit-zones-zoom-effect-protanki/)), not included, downloaded from the original. Our icons are drawn by us.
+- **GameFace library:** [OpenWG](https://github.com/OpenWG-Team).
+- World of Tanks is a trademark of Wargaming. This project is not affiliated with Wargaming.
 
-## Lizenz
+## License
 
-© 2026 Anno. Alle Rechte vorbehalten, siehe [`LICENSE.txt`](LICENSE.txt). Herunterladen und benutzen darf jeder. Weiterverbreiten oder Verändern nur mit Erlaubnis; Aufnahme in Modpacks (z. B. Aslain) gern nach kurzer Absprache. Fragen und Fehler: [Issues](https://github.com/Anno2003-TM/Mods-WOT-Anno/issues).
+© 2026 Anno. All rights reserved, see [`LICENSE.txt`](LICENSE.txt). Anyone may download and use the mods. Redistribution or modification only with permission; inclusion in modpacks (e.g. Aslain) is welcome after a short note. Questions and bugs: [Issues](https://github.com/Anno2003-TM/Mods-WOT-Anno/issues).
