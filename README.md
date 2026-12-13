@@ -76,9 +76,9 @@ All Anno mods can be configured in game: open the **Mod Menu** in the garage and
 
 1. Download [`Anno_Mods_WoT.zip`](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest) and extract it completely.
 2. Close WoT and start `Anno Mods.exe` (Windows warning: "More info" → "Run anyway").
-3. Tick the mods → **Install / Update**.
+3. Tick the mods → **Installieren / Aktualisieren** (install / update). The program window is in German for now.
 
-After a WoT patch or an Aslain update: install Aslain first, then run Anno Mods → Install again.
+After a WoT patch or an Aslain update: install Aslain first, then run Anno Mods → Installieren again.
 
 **Without the program:** every [release](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest) also has the mods as single files: put the `.wotmod` files into `mods/<WoT version>`, and extract `Hit_Zones_Extended.zip` into your WoT folder. Updates are manual then.
 
