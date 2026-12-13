@@ -17,8 +17,6 @@ Eigene Mods für World of Tanks (EU), gebündelt im **Anno Mod Manager** (`Anno 
 
 ## Hit Zones Extended
 
-![Hit Zones Extended am WZ-120](bilder/hit_zones_wz120.jpg)
-
 Ergänzt das [Hitzone-Pack von ProTanki](https://hjundaj.com/hit-zones-zoom-effect-protanki/) um alle Panzer der Stufen IV–XI, die dort fehlen, im selben weißen Stil. Den Skin sieht man nur, wenn man einen Gegner anvisiert.
 
 Markiert werden Munitionslager (Granaten), Kraftstofftank (Plakette mit Flamme), Motor (Zahnrad mit Flamme), Besatzung und Funkgerät. Die Zonen kommen aus den Treffer-Statistiken von [WOTInspector](https://wotinspector.com) und liegen auf dem echten 3D-Modell.
@@ -29,7 +27,7 @@ Braucht das ProTanki-Pack; der Mod Manager lädt es selbst.
 
 ## Camo Organizer
 
-<img src="bilder/camo_organizer_panel.png" alt="Camo Organizer Panel" width="320" align="right">
+![Camo Organizer im Anpassen-Menü](bilder/camo_organizer.jpg)
 
 In der Garage unter **Anpassen** zeigt ein Panel alle Designs, die du besitzt, als Bildkarten.
 
@@ -40,8 +38,6 @@ In der Garage unter **Anpassen** zeigt ein Panel alle Designs, die du besitzt, a
 - Filter „Besitz“ und „Nicht auf diesem Panzer“
 
 Braucht `net.openwg.gameface` (im Aslain-Modpack dabei).
-
-<br clear="right">
 
 ## Minimap XL
 
@@ -67,6 +63,8 @@ replays\
 Gute Gefechte (viel Schaden oder Aufklärung, Ace, Orden, Erfolgsmarkierung, die letzten 7 Tage) bleiben. **Gelöscht wird nie etwas.**
 
 ## Anno Settings
+
+![Anno Settings im Mod Menu](bilder/anno_settings.jpg)
 
 Alle Anno-Mods lassen sich im Spiel einstellen: in der Garage **Mod Menu** öffnen (Strg+P) und links **„Anno Settings“** wählen. Jede installierte Anno-Mod hat dort einen eigenen Reiter. Braucht das Mod Menu (bei Aslain dabei).
 
