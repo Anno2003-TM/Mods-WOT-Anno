@@ -1,7 +1,9 @@
 {
+  "changed_interfaces": 0,
+  "client_build": "1018",
   "mod_version": "0.1.0",
   "schema": 1,
-  "source_at": "2026-12-17T04:52:20Z",
-  "state": "awaiting-fingerprints",
+  "source_at": "2026-12-17T23:24:52Z",
+  "state": "compatible",
   "wot_version": "2.4.2.2"
 }
