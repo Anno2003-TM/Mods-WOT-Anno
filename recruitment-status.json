@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "mod_version": "0.1.0",
+  "wot_version": "2.4.2.2",
+  "state": "compatible",
+  "source_at": "2026-12-17T23:17:24.800Z",
+  "client_build": "1018",
+  "changed_interfaces": 0
+}
