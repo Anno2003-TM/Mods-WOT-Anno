@@ -19,16 +19,16 @@ A small program that installs WoT mods for you and keeps them up to date. Nothin
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>Camo Organizer</b><br>New bar in the customization menu: all camos and styles as picture cards with search, filters and favorites. Hide items or take them from another tank<br><br><img src="bilder/camo_organizer.gif" alt="Camo Organizer" width="100%"></td>
+<td width="50%" valign="top"><b>Camo Organizer</b><br>All styles, camos, decals and paints as picture cards with search, filters and favorites. Hide items or get them from another tank with one click<br><br><img src="bilder/camo_organizer.gif" alt="Camo Organizer" width="100%"></td>
 <td width="50%" valign="top"><b>Replay Sorter</b><br>Sorts replays by mode and tank and gives them readable names. Nothing is ever deleted (folder names are in German)<br><br><img src="bilder/replay_sorter.gif" alt="Replay Sorter" width="100%"></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Minimap XL</b><br>A minimap bigger or smaller than the game allows. Hold Ctrl+Alt in battle and drag the top left corner<br><br><img src="bilder/minimap_xl.gif" alt="Minimap XL" width="100%"></td>
-<td width="50%" valign="top"><b>Clan ELO</b><br>ELO of both clans in stronghold battles and how much you get for a win or a loss<br><br><img src="bilder/clan_elo.gif" alt="Clan ELO" width="100%"></td>
+<td width="50%" valign="top"><b>Clan ELO</b><br>ELO of both clans in stronghold battles and how much your clan gains for a win or loses for a defeat<br><br><img src="bilder/clan_elo.gif" alt="Clan ELO" width="100%"></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Acc Manager</b><br>Stores your accounts encrypted on your PC. One click at the login or in the garage is enough. Can also start WoT in stretched 4:3<br><br><img src="bilder/acc_manager.gif" alt="Acc Manager" width="100%"></td>
-<td width="50%" valign="top"><b>Session Stats</b><br>Adds WN8 to the session statistics of WoT and shows them in more modes<br><br><img src="bilder/session_stats.gif" alt="Session Stats" width="100%"></td>
+<td width="50%" valign="top"><b>Acc Manager</b><br>Enter your accounts once, after that one click at the login or in the garage is enough. Passwords are encrypted by Windows, everything stays on your PC. Can also start WoT in stretched 4:3<br><br><img src="bilder/acc_manager.gif" alt="Acc Manager" width="100%"></td>
+<td width="50%" valign="top"><b>Session Stats</b><br>Adds your WN8 to the session statistics of WoT and also shows them in Onslaught, Skirmishes and Frontline<br><br><img src="bilder/session_stats.gif" alt="Session Stats" width="100%"></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Damage Numbers</b><br>Your damage as a number above the tank you hit<br><br><img src="bilder/damage_numbers.gif" alt="Damage Numbers" width="100%"></td>
@@ -40,7 +40,7 @@ A small program that installs WoT mods for you and keeps them up to date. Nothin
 </tr>
 <tr>
 <td width="50%" valign="top"><b>DPG Compare</b><br>Your damage per game compared to top players<br><br><img src="bilder/dpg_compare.gif" alt="DPG Compare" width="100%"></td>
-<td width="50%" valign="top"><b>Consumables QoL (Anno)</b><br>Restocks consumables, but only on sale<br><br><img src="bilder/consumables_qol.gif" alt="Consumables QoL (Anno)" width="100%"></td>
+<td width="50%" valign="top"><b>Consumables QoL (Anno)</b><br>Restocks consumables only on sale and asks you first<br><br><img src="bilder/consumables_qol.gif" alt="Consumables QoL (Anno)" width="100%"></td>
 </tr>
 </table>
 
@@ -52,7 +52,7 @@ Settings in the game: open the **Mod Menu** in the garage and choose **Anno Sett
 
 ## More mods
 
-More than 60 known mods by other authors, sorted by category and with a search box. The program downloads most of them directly from the author (wgmods.net, GitHub or OpenWG). A right click opens the page of the mod. The program shows the author of every mod. Clean Camo can be installed the same way.
+More than 60 known mods by other authors, sorted by category and with a search box. The program downloads most of them directly from the author (wgmods.net, GitHub or OpenWG). A right click opens the page of the mod. The program shows the author of every mod. Clean Camo (tanks without dirt, clearly visible camos) can be installed the same way.
 
 ## Mods in testing
 
