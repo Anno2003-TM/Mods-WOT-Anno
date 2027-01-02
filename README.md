@@ -1,12 +1,18 @@
-# Anno Mod Manager for World of Tanks
+# Anno Mods for World of Tanks
 
-A small program that installs WoT mods for you and keeps them up to date. Nothing is preselected: switch on what you want, click **Install**, done.
+![Anno Mods](bilder/anno_mods.jpg)
 
-**Download:** [latest release → `Anno_Mods_WoT.zip`](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest) · for WoT 2.4.2.2 (EU) · English and German
+More than 70 mods in one small program. Switch on what you want, click **Install** and play. Nothing is switched on in advance, and after a WoT patch one click brings your mods back.
+
+### [⬇ Download Anno_Mods_WoT.zip](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest/download/Anno_Mods_WoT.zip)
+
+For WoT 2.4.2.2 (EU). The program speaks English, German and Russian. [All files of the latest release](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest)
+
+![The program](bilder/program.png)
 
 ## Installation
 
-1. Download [`Anno_Mods_WoT.zip`](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest), extract it completely (not into the WoT folder) and keep the folder.
+1. Download [`Anno_Mods_WoT.zip`](https://github.com/Anno2003-TM/Mods-WOT-Anno/releases/latest/download/Anno_Mods_WoT.zip), extract it completely (not into the WoT folder) and keep the folder.
 2. Close WoT and start `Anno Mods.exe`. Windows may show a warning because the file is not signed: "More info" → "Run anyway".
 3. Switch on the mods you want on the pages "Anno Mods" and "More mods". Hover over a mod to see a picture and what it does.
 4. Click **Install** and start WoT.
@@ -19,7 +25,7 @@ A small program that installs WoT mods for you and keeps them up to date. Nothin
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>Camo Organizer</b><br>All styles, camos, decals and paints as picture cards with search, filters and favorites. Hide items or get them from another tank with one click<br><br><img src="bilder/camo_organizer.gif" alt="Camo Organizer" width="100%"></td>
+<td width="50%" valign="top"><b>Camo Organizer</b><br>All styles, camos, decals, paints and attachments as picture cards with search, filters and favorites. Right click a card to make it a favorite, or take an item off another tank<br><br><img src="bilder/camo_organizer.gif" alt="Camo Organizer" width="100%"></td>
 <td width="50%" valign="top"><b>Replay Sorter</b><br>Sorts replays by mode and tank and gives them readable names. Nothing is ever deleted (folder names are in German)<br><br><img src="bilder/replay_sorter.gif" alt="Replay Sorter" width="100%"></td>
 </tr>
 <tr>
@@ -44,15 +50,25 @@ A small program that installs WoT mods for you and keeps them up to date. Nothin
 </tr>
 </table>
 
-Camo Organizer in full size:
+### Camo Organizer in full size
 
-![Camo Organizer](bilder/camo_organizer.jpg)
+Styles, with everything you own or can take off another tank:
 
-Settings in the game: open the **Mod Menu** in the garage and choose **Anno Settings**. The Anno mods are available in 16 languages and follow your game language.
+![Camo Organizer, styles](bilder/camo_organizer.jpg)
+
+Attachments, only the ones that fit the spot you picked on the tank:
+
+![Camo Organizer, attachments](bilder/camo_attachments.jpg)
+
+### Settings in the game
+
+Open the mods list at the bottom of the garage and click **Anno Settings**. Changes count once you click Save. The Anno mods are available in 16 languages and follow your game language.
 
 ## More mods
 
 More than 60 known mods by other authors, sorted by category and with a search box. The program downloads most of them directly from the author (wgmods.net, GitHub or OpenWG). A right click opens the page of the mod. The program shows the author of every mod. Clean Camo (tanks without dirt, clearly visible camos) can be installed the same way.
+
+![More mods](bilder/program_more_mods.png)
 
 ## Mods in testing
 
